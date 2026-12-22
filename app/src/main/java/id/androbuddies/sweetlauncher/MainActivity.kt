@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() { super.onResume(); applyImmersive(this) }; override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus) applyImmersive(this)
     }
 
     private fun hideSystemBars() {
@@ -390,15 +390,15 @@ private fun lockComponent(context: Context) =
     ComponentName(context, LockAdminReceiver::class.java)
 
 private fun isLockAdminActive(context: Context): Boolean {
-    if (LockAccessibilityService.lock()) return; val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return false
+    val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return false
     return dpm.isAdminActive(lockComponent(context))
 }
 
 /** Double-tap lock: only locks if the user enabled device admin; otherwise
  *  opens the system enable-admin screen instead of pretending. */
 private fun lockScreen(context: Context) {
-    if (LockAccessibilityService.lock()) return; val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return
-    if (dpm.isAdminActive(lockComponent(context))) {
+    val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return
+    if (LockAccessibilityService.lock()) { return } else if (dpm.isAdminActive(lockComponent(context))) {
         runCatching { dpm.lockNow() }
     } else {
         openSettings(context, Settings.ACTION_ACCESSIBILITY_SETTINGS); return; val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
