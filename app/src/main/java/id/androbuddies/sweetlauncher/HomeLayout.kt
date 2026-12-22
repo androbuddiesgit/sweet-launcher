@@ -59,7 +59,7 @@ import kotlinx.coroutines.delay
 
 private // Top bar: workspace + gear only (no duplicate clock/battery/wifi)
 val BarBg: Color get() = Color(0xFF11111B).copy(alpha = maxOf(UiPrefs.cardAlpha, 0.92f))
-private val CardBg: Color get() = Color(0xFF11111B).copy(alpha = UiPrefs.cardAlpha)
+private val CardBgUnused: Color get() = Color(0xFF11111B).copy(alpha = UiPrefs.cardAlpha)
 private val TextMain2 = Color(0xFFCDD6F4)
 private val TextDim2 = Color(0xFFA6ADC8)
 private val Good2 = Color(0xFFA6E3A1)
@@ -135,7 +135,7 @@ fun HyprlandBar(onOpenSetup: () -> Unit) {
 @Composable
 private fun SmallCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(CardBg)
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x991E1E2E)).background(SweetG
             .border(1.dp, ThemeState.border, RoundedCornerShape(12.dp))
             .softSize().softEnter().padding(LocalAdaptiveSpec.current.cardPadding)
     ) { content() }
@@ -144,12 +144,12 @@ private fun SmallCard(modifier: Modifier = Modifier, content: @Composable () -> 
 /** Two-column cards: neofetch + notes | date + media visualizer. */
 @Composable
 fun TwoColumnCards(appCount: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             NeofetchCard(appCount)
             if (!UiPrefs.hideNotes) NotesCard()
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DateCard()
             if (!UiPrefs.hideMedia) MediaVisualizerCard()
         }
@@ -227,7 +227,7 @@ private fun MediaVisualizerCard() {
     val transition = rememberInfiniteTransition(label = "visualizer")
     val phase by transition.animateFloat(
         initialValue = 0f, targetValue = 6.283f,
-        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing), RepeatMode.Restart),
         label = "phase"
     )
     SmallCard(Modifier.fillMaxWidth()) {
@@ -241,7 +241,7 @@ private fun MediaVisualizerCard() {
                 val playing = media?.playing == true
                 for (i in 0 until 14) {
                     val level = if (playing) {
-                        0.25f + 0.75f * kotlin.math.abs(sin(phase + i * 0.7f))
+                        0.30f + 0.62f * (0.5f + 0.5f * sin(phase + i * 0.55f))
                     } else 0.12f
                     Box(
                         modifier = Modifier.weight(1f).height((44f * level).dp)
