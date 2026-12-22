@@ -69,7 +69,7 @@ fun Modifier.workspaceSwipe(enabled: Boolean = true, onSwipeLeft: () -> Unit, on
 fun LetterRail(letters: List<String>, selected: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     if (letters.isEmpty()) return
     Box(modifier.width(21.dp).fillMaxHeight().padding(vertical = 8.dp)) {
-        Box(Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)).blur(18.dp).background(SweetGradient, alpha = 0.45f))
+        Box(Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)).blur(18.dp).background(Color(0xCC11111B)))
         Column(Modifier.fillMaxSize().pointerInput(letters) { detectTapGestures { pos -> val i = (pos.y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex); onSelect(letters[i]) } }.pointerInput(letters) { detectVerticalDragGestures { change, _ -> change.consume(); val i = (change.position.y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex); onSelect(letters[i]) } }, verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
             letters.forEach { letter ->
                 val active = letter == selected
