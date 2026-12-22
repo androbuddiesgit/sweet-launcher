@@ -31,7 +31,8 @@ import kotlin.math.abs
 
 object EditModeState { var active by mutableStateOf(false) }
 
-@Composable fun cardGradientEnabled(): Boolean = LocalContext.current.getSharedPreferences("sweet_launcher", 0).getBoolean("card_gradient", false)val SweetGradient = Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF9333EA), Color(0xFFEC4899), Color(0xFFF97316)))
+@Composable fun cardGradientEnabled(): Boolean = LocalContext.current.getSharedPreferences("sweet_launcher", 0).getBoolean("card_gradient", false)
+val SweetGradient = Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF9333EA), Color(0xFFEC4899), Color(0xFFF97316)))
 
 @Composable
 fun Text(text: String, color: Color = Color.White, fontSize: TextUnit = 14.sp, fontWeight: FontWeight? = null, modifier: Modifier = Modifier) { BasicText(text, modifier = modifier, style = TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight)) }
@@ -60,7 +61,7 @@ fun Modifier.pinchToSetup(enabled: Boolean = true, onPinch: () -> Unit): Modifie
     }
 }
 
-fun Modifier.workspaceSwipe(onSwipeLeft: () -> Unit, onSwipeRight: () -> Unit): Modifier = pointerInput(Unit) {
+fun Modifier.workspaceSwipe(enabled: Boolean = true, onSwipeLeft: () -> Unit, onSwipeRight: () -> Unit): Modifier = if (!enabled) this else pointerInput(Unit) {
     var total = 0f
     detectHorizontalDragGestures(onDragStart = { total = 0f }, onDragEnd = { if (total < -90f) onSwipeLeft() else if (total > 90f) onSwipeRight(); total = 0f }, onDragCancel = { total = 0f }) { change, amount -> total += amount; if (abs(total) > 24f) change.consume() }
 }
