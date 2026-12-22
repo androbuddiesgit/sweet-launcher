@@ -123,10 +123,10 @@ private fun ForestWallpaper() {
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFFF7E7B4),
-                    Color(0xFFBFE3A8),
-                    Color(0xFF5E9C6B),
-                    Color(0xFF1E4634),
+                    Color(0xFFC9B37E),
+                    Color(0xFF4E7A63),
+                    Color(0xFF234D3A),
+                    Color(0xFF0F2B20),
                     Color(0xFF0B241C)
                 )
             )
@@ -162,8 +162,8 @@ private fun ForestWallpaper() {
         drawHillLayer(baseY = h * 0.58f, amp = h * 0.05f, color = Color(0xFF2F6B4F), seed = 11)
         drawHillLayer(baseY = h * 0.72f, amp = h * 0.06f, color = Color(0xFF1C4A36), seed = 29)
         // Tree trunks with canopy blobs.
-        for (i in 0 until 9) {
-            val x = w * (0.04f + i * 0.115f + rnd(i * 7 + 1) * 0.04f)
+        for (i in 0 until 15) {
+            val x = w * (0.02f + i * 0.068f + rnd(i * 7 + 1) * 0.03f)
             val trunkW = w * (0.018f + rnd(i * 7 + 2) * 0.02f)
             val topY = h * (0.30f + rnd(i * 7 + 3) * 0.22f)
             drawRect(
@@ -174,10 +174,10 @@ private fun ForestWallpaper() {
             for (j in 0 until 6) {
                 val cx = x + (rnd(i * 31 + j * 3) - 0.5f) * w * 0.20f
                 val cy = topY + (rnd(i * 31 + j * 3 + 1) - 0.5f) * h * 0.14f
-                val r = w * (0.055f + rnd(i * 31 + j * 3 + 2) * 0.06f)
+                val r = w * (0.032f + rnd(i * 31 + j * 3 + 2) * 0.038f)
                 val greens = listOf(
-                    Color(0xCC2E7D4F), Color(0xCC3E9B5F),
-                    Color(0xCC57B06B), Color(0xCC1F5C3D)
+                    Color(0xB31E4D33), Color(0xB32A6644),
+                    Color(0xB33A7A52), Color(0xB3143D2A)
                 )
                 drawCircle(greens[(i + j) % greens.size], radius = r, center = Offset(cx, cy))
             }
@@ -185,10 +185,10 @@ private fun ForestWallpaper() {
         // Foreground ground.
         drawHillLayer(baseY = h * 0.88f, amp = h * 0.04f, color = Color(0xFF0E2E21), seed = 47)
         // Sunlit leaves drifting in the light.
-        for (i in 0 until 90) {
+        for (i in 0 until 55) {
             val x = rnd(i * 13 + 5) * w
             val y = rnd(i * 13 + 6) * h * 0.92f
-            val leafW = w * (0.012f + rnd(i * 13 + 7) * 0.02f)
+            val leafW = w * (0.008f + rnd(i * 13 + 7) * 0.012f)
             val leafH = leafW * 0.45f
             val angle = rnd(i * 13 + 8) * 360f
             val colors = listOf(
