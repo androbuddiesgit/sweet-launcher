@@ -17,7 +17,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.IndicationNodeFactory
-import androidx.compose.ui.draw.DrawModifierNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.invalidateDraw
 import kotlinx.coroutines.launch
@@ -164,7 +165,7 @@ fun Modifier.softEnter(): Modifier = composed {
 
 /** Press feedback for tiles/rows: gentle 0.97 scale, long-press included. */
 @OptIn(ExperimentalFoundationApi::class)
-object SweetRipple : IndicationNodeFactory { override fun create(interactionSource: MutableInteractionSource): DelegatableNode = SweetRippleNode(interactionSource); override fun hashCode(): Int = 42; override fun equals(other: Any?): Boolean = other === this } class SweetRippleNode(private val interactionSource: MutableInteractionSource) : Modifier.Node(), DrawModifierNode { var pos by mutableStateOf<Offset?>(null); override fun onAttach() { coroutineScope.launch { interactionSource.interactions.collect { when (it) { is PressInteraction.Press -> pos = it.pressPosition; is PressInteraction.Release, is PressInteraction.Cancel -> pos = null }; invalidateDraw() } } }; override fun ContentDrawScope.draw() { drawContent(); pos?.let { drawCircle(Color.White.copy(alpha = 0.28f), radius = size.maxDimension * 0.75f, center = it) } } }
+object SweetRipple : IndicationNodeFactory { override fun create(interactionSource: InteractionSource): DelegatableNode = SweetRippleNode(interactionSource); override fun hashCode(): Int = 42; override fun equals(other: Any?): Boolean = other === this } class SweetRippleNode(private val interactionSource: InteractionSource) : Modifier.Node(), DrawModifierNode { var pos by mutableStateOf<Offset?>(null); override fun onAttach() { coroutineScope.launch { interactionSource.interactions.collect { when (it) { is PressInteraction.Press -> pos = it.pressPosition; is PressInteraction.Release, is PressInteraction.Cancel -> pos = null }; invalidateDraw() } } }; override fun ContentDrawScope.draw() { drawContent(); pos?.let { drawCircle(Color.White.copy(alpha = 0.28f), radius = size.maxDimension * 0.75f, center = it) } } }
 fun Modifier.softPress(onClick: () -> Unit, onLongClick: () -> Unit): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
