@@ -56,12 +56,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -350,7 +352,8 @@ private suspend fun loadApps(context: Context): List<AppEntry> = withContext(Dis
         .toList()
 }
 
-private fun launchApp(context: Context, store: LauncherStore, app: AppEntry) {
+private fun launchApp(context: Context, store: LauncherStore, app: AppEntry) { if (AppLock.request(app) { launchAppNow(context, store, app) }) return; launchAppNow(context, store, app) }
+private fun launchAppNow(context: Context, store: LauncherStore, app: AppEntry) {
     store.recordLaunch(app.packageName)
     val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
         ?: Intent(Intent.ACTION_MAIN).apply {
@@ -637,7 +640,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
         }
         TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsGroupHeader("Backup", "Ekspor dan impor pengaturan JSON"); Label("6. Backup / restore (JSON)", bold = true)
+                PinSetupCard(); SettingsGroupHeader("Backup", "Ekspor dan impor pengaturan JSON"); Label("6. Backup / restore (JSON)", bold = true)
                 Label(
                     "Exports pinned favorites, hidden apps, dock, renames and " +
                         "launch counts to a JSON file you choose.",
@@ -674,7 +677,7 @@ fun SweetLauncherApp() {
             setupDone = true
         })
     } else {
-        HomeScreen(store, onOpenSetup = { setupDone = false })
+        LaunchedEffect(Unit) { AppLock.load(context); CardSizes.load(context) }; Box(Modifier.fillMaxSize()) { HomeScreen(store, onOpenSetup = { setupDone = false }); PinPopup() }
     }
 }
 
@@ -687,7 +690,7 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
     var revision by remember { mutableStateOf(0) }
     val renames = remember(revision) { store.renames }
     val workspacePage = WorkspaceState.page; val pinnedApps = remember(apps, revision, workspacePage) {
-        store.pinned.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }.chunked(8).getOrElse(workspacePage - 1) { emptyList() }
+        store.pinned.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }.chunked(20).getOrElse(workspacePage - 1) { emptyList() }
     }
     val dockApps = remember(apps, revision) {
         val chosen = store.dock.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
@@ -706,31 +709,25 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = { lockScreen(context) }, onLongPress = { EditModeState.active = true })
             }
-            .pointerInput(Unit) {
-                detectVerticalDragGestures { _, dragAmount ->
-                    if (dragAmount < -28f) drawerOpen = true
-                    if (dragAmount > 28f && !drawerOpen) expandNotifications(context)
-                }
-            }
+            .swipeUpDown({ drawerOpen = true }, { if (!drawerOpen) expandNotifications(context) })
     ) {
         WallpaperBackground()
         if (!drawerOpen) {
             val spec = LocalAdaptiveSpec.current; androidx.compose.runtime.LaunchedEffect(Unit) { UiPrefs.load(context) }
             Column(
-                modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 2.dp)
-                    .padding(horizontal = spec.pagePadding, vertical = 6.dp)
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxSize().statusBarsPadding()
+                    .padding(horizontal = spec.pagePadding, vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(spec.gap),
             ) {
                 if (isOneHandMode(context)) Spacer(Modifier.weight(0.18f))
                 HyprlandBar(onOpenSetup)
-                Spacer(Modifier.weight(0.35f))
-                androidx.compose.runtime.CompositionLocalProvider(LocalTypingEnabled provides true) { TwoColumnCards(apps.size) }
-                Row(horizontalArrangement = Arrangement.spacedBy(spec.gap)) {
-                    Column(Modifier.weight(1f)) { WidgetSection() }
-                    Column(Modifier.weight(1f)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }) }
+                Spacer(Modifier.height(6.dp))
+                ResizableCard("media", Modifier.fillMaxWidth().height((150 * CardSizes.scale("media")).dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalTypingEnabled provides true) { TwoColumnCards(apps.size) }
+                } Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) { ResizableCard("widget", Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { WidgetSection() } } }
+                    Column(Modifier.weight(1f).fillMaxHeight()) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }) }
                 }
-                Spacer(Modifier.weight(0.65f))
+                Spacer(Modifier.weight(1f).aspectRatio(1f))
                 AllAppsButton { drawerOpen = true }; if (EditModeState.active) EditModeBar(onSetup = { EditModeState.active = false; onOpenSetup() }, onDone = { EditModeState.active = false })
                 SmallDock(dockApps, renames, store, onLongPress = { menuApp = it })
                 Spacer(Modifier.height(8.dp))
@@ -771,9 +768,8 @@ private fun Workspace(
     store: LauncherStore,
     onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}
 ) {
-    TiledBox(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val context = LocalContext.current; Label("workspace / favorites", color = Accent, bold = true)
+    ResizableCard("workspace", Modifier.fillMaxSize()) { TiledBox(Modifier.fillMaxSize()) { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val context = LocalContext.current; 
             if (apps.isEmpty()) {
                 Label(
                     "Empty for now. Long-press any app in the drawer and pin it " +
@@ -781,12 +777,12 @@ private fun Workspace(
                     color = TextDim
                 )
             } else {
-                apps.chunked(gridColumns(context)).forEach { rowApps ->
+                apps.chunked(gridColumns(context).coerceIn(3, 5)).forEach { rowApps ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowApps.forEach { app ->
-                            AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = dockLabelsVisible(LocalContext.current), onMove = { dir -> store.moveApp(app.packageName, dir) })
+                            AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = true, onMove = { dir -> store.moveApp(app.packageName, dir) })
                         }
-                        repeat((gridColumns(context) - rowApps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                        repeat((gridColumns(context) - rowApps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f).aspectRatio(1f)) }
                     }
                 }
             }
@@ -794,7 +790,7 @@ private fun Workspace(
     }
 }
 
-@Composable
+} @Composable
 private fun Dock(
     apps: List<AppEntry>,
     renames: Map<String, String>,
@@ -803,12 +799,12 @@ private fun Dock(
 ) {
     TiledBox(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Label("dock (long-press an app anywhere to change it)", color = TextDim, size = 11)
+            
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 apps.take(4).forEach { app ->
-                    AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = dockLabelsVisible(LocalContext.current), onMove = { dir -> store.moveApp(app.packageName, dir) })
+                    AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = true, onMove = { dir -> store.moveApp(app.packageName, dir) })
                 }
-                repeat((4 - apps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                repeat((4 - apps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f).aspectRatio(1f)) }
             }
         }
     }
@@ -844,7 +840,7 @@ private fun AppMenu(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppIcon(app, 44)
+                Box { AppIcon(app, 36); LockBadge(app, Modifier.align(Alignment.TopEnd)) }
                 Column {
                     Label(renames[app.packageName] ?: app.label, size = 18, bold = true)
                     Label(app.packageName, color = TextDim, size = 11)
@@ -889,7 +885,8 @@ private fun AppMenu(
                 onChanged()
                 onClose()
             }
-            ActionButton("Add to folder") { addToFolder(context, app.packageName); onChanged(); onClose() }; ActionButton("Remove from folders") { removeFromFolders(context, app.packageName); onChanged(); onClose() }; ActionButton("Move left (dock/favorites)") { store.moveApp(app.packageName, -1); onChanged() }; ActionButton("Move right (dock/favorites)") { store.moveApp(app.packageName, 1); onChanged() }; ActionButton("App info") {
+            ActionButton(if (AppLock.isLocked(app)) "🔓 Buka kunci aplikasi" else "🔒 Kunci aplikasi") { AppLock.toggle(context, app); onChanged(); onClose() }
+ActionButton("Add to folder") { addToFolder(context, app.packageName); onChanged(); onClose() }; ActionButton("Remove from folders") { removeFromFolders(context, app.packageName); onChanged(); onClose() }; ActionButton("Move left (dock/favorites)") { store.moveApp(app.packageName, -1); onChanged() }; ActionButton("Move right (dock/favorites)") { store.moveApp(app.packageName, 1); onChanged() }; ActionButton("App info") {
                 openAppInfo(context, app)
                 onClose()
             }
@@ -1026,21 +1023,17 @@ private fun AppTile(
 ) {
     val context = LocalContext.current
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+        modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp))
             .background(Panel.copy(alpha = 0.62f)).background(SweetGradient, alpha = 0.18f)
             .border(1.dp, Border, RoundedCornerShape(12.dp))
             .dragReorder(onMove).softPress(
                 { launchApp(context, store, app) },
                 { onLongPress(app) }
             )
-            .padding(10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            AppIcon(app, 44)
+            .padding(4.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box { AppIcon(app, 36); LockBadge(app, Modifier.align(Alignment.TopEnd)) }
             Spacer(Modifier.height(6.dp))
-            if (showLabel) Label(renames[app.packageName] ?: app.label, size = 11)
+            if (showLabel) Label(renames[app.packageName] ?: app.label, size = 10)
         }
     }
 }
@@ -1161,7 +1154,7 @@ private fun AppDrawer(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        DrawerExtras(query); Label("Long-press an app: pin, hide, rename, dock, folder, info. Drag after long-press to reorder.", color = TextDim, size = 11)
+        DrawerExtras(query); 
         Box(Modifier.weight(1f)) { LazyColumn(state = listState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1219,11 +1212,11 @@ private fun AppRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AppIcon(app, 32)
+        Box { AppIcon(app, 32); LockBadge(app, Modifier.align(Alignment.TopEnd)) }
         if (showLabel) {
             Box(Modifier.weight(1f)) { Label(renames[app.packageName] ?: app.label, size = 15) }
         } else {
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f).aspectRatio(1f))
         }
     }
 }
