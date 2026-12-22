@@ -327,7 +327,7 @@ fun FolderSection(
     if (folders.isEmpty()) return
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(Color(0xCC11111B)).border(2.dp, ThemeState.border, RoundedCornerShape(12.dp))
+            .background(Color(0xF511111B)).border(2.dp, ThemeState.border, RoundedCornerShape(12.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -372,7 +372,7 @@ private fun MiniAppTile(
         value = IconCache.load(context, app)
     }
     Box(
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xCC11111B))
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xF511111B))
             .border(1.dp, ThemeState.border, RoundedCornerShape(12.dp))
             .softPress(
                 onClick = {
@@ -460,7 +460,7 @@ fun WidgetSection() {
     }
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(Color(0xCC11111B)).border(2.dp, ThemeState.border, RoundedCornerShape(12.dp))
+            .background(Color(0xF511111B)).border(2.dp, ThemeState.border, RoundedCornerShape(12.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

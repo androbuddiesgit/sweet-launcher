@@ -57,8 +57,9 @@ import java.util.Locale
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
-private val BarBg = Color(0xE611111B)
-private val CardBg = Color(0xCC11111B)
+private // Top bar: workspace + gear only (no duplicate clock/battery/wifi)
+val BarBg = Color(0xF511111B)
+private val CardBg = Color(0xF511111B)
 private val TextMain2 = Color(0xFFCDD6F4)
 private val TextDim2 = Color(0xFFA6ADC8)
 private val Good2 = Color(0xFFA6E3A1)
@@ -104,71 +105,30 @@ private fun batteryLevel(context: Context): Int {
 @Composable
 fun HyprlandBar(onOpenSetup: () -> Unit) {
     val context = LocalContext.current
-    var now by remember { mutableStateOf(Date()) }
-    var tick by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) { delay(15000); now = Date(); tick++ }
-    }
-    val badges by MediaNotificationListener.badges.collectAsState()
-    val unread = badges.values.sum()
-    val wifi = remember(tick) {
-        Settings.Global.getInt(context.contentResolver, Settings.Global.WIFI_ON, 0) == 1
-    }
-    val bt = remember(tick) {
-        Settings.Global.getInt(context.contentResolver, "bluetooth_on", 0) == 1
-    }
-    val battery = remember(tick) { batteryLevel(context) }
-    val clock = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(now) }
-    val date = remember(now) { SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(now) }
+    val workspace by WorkspaceState.current.collectAsState()
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-            .background(BarBg).border(1.dp, ThemeState.border, RoundedCornerShape(10.dp))
-            .softSize().padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BarBg)
+            .border(1.dp, ThemeState.border, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (page in 1..4) {
-                val selected = WorkspaceState.page == page
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarLabel("ws", color = ThemeState.accent, size = 11, bold = true)
+            for (i in 1..5) {
+                val current = i == workspace
                 Box(
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                        .background(if (selected) ThemeState.accent else Color(0x331E1E2E))
-                        .clickable { WorkspaceState.page = page }
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    BarLabel(
-                        page.toString(),
-                        color = if (selected) Color(0xFF11111B) else TextDim2,
-                        size = 12, bold = true
-                    )
-                }
+                    modifier = Modifier.size(if (current) 24.dp else 20.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (current) ThemeState.accent else Color(0xFF26263A))
+                        .clickable { WorkspaceState.set(context, i) },
+                    contentAlignment = Alignment.Center,
+                ) { BarLabel(i.toString(), color = if (current) Color.Black else TextDim, size = 11, bold = current) }
             }
         }
-        BarLabel("$clock  $date", size = 12, bold = true)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BarLabel("wifi", color = if (wifi) Good2 else TextDim2, size = 11, bold = wifi)
-            BarLabel("bt", color = if (bt) Good2 else TextDim2, size = 11, bold = bt)
-            BarLabel(if (battery >= 0) "$battery%" else "--%", size = 11)
-            Box(
-                modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                    .clickable { expandShade(context) }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-            ) {
-                BarLabel(
-                    if (unread > 0) "bell $unread" else "bell",
-                    color = if (unread > 0) ThemeState.accent else TextDim2,
-                    size = 11, bold = unread > 0
-                )
-            }
-            Box(
-                modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                    .clickable { onOpenSetup() }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-            ) { BarLabel("gear", color = TextDim2, size = 11, bold = true) }
-        }
+        Box(
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpenSetup() }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        ) { BarLabel("gear", color = TextMain, size = 11, bold = true) }
     }
 }
 
@@ -344,24 +304,19 @@ fun AllAppsButton(onClick: () -> Unit) {
 /** Small bottom dock with round icons. Long-press drag to reorder. */
 @Composable
 fun SmallDock(
-    apps: List<AppEntry>,
+    dockApps: List<AppEntry>,
     renames: Map<String, String>,
-    store: LauncherStore,
-    onLongPress: (AppEntry) -> Unit
+    store: IconStore,
+    onLongPress: (AppEntry) -> Unit,
 ) {
-    val context = LocalContext.current
-    val showLabels = remember { dockLabelsVisible(context) }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Row(
-            modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(BarBg)
-                .border(1.dp, ThemeState.border, RoundedCornerShape(999.dp))
-                .softSize().padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            apps.take(5).forEach { app ->
-                DockIcon(app, renames, store, showLabels, onLongPress)
-            }
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(BarBg)
+            .border(1.dp, ThemeState.border, RoundedCornerShape(18.dp))
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        dockApps.take(5).forEach { app ->
+            DockIcon(app, renames, store, onLongPress, Modifier.weight(1f))
         }
     }
 }
@@ -370,51 +325,45 @@ fun SmallDock(
 private fun DockIcon(
     app: AppEntry,
     renames: Map<String, String>,
-    store: LauncherStore,
-    showLabel: Boolean,
-    onLongPress: (AppEntry) -> Unit
+    store: IconStore,
+    onLongPress: (AppEntry) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val badges by MediaNotificationListener.badges.collectAsState()
-    val icon by produceState<ImageBitmap?>(null, app.packageName) {
-        value = IconCache.load(context, app)
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val spec = LocalAdaptiveSpec.current
+    val icon = remember(app.packageName) { store.bitmapFor(app) }
+    val badges by BadgeState.counts.collectAsState()
+    val showLabel = dockLabelEnabled(context)
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            modifier = Modifier.size(46.dp)
-                .dragReorder { dir -> store.moveApp(app.packageName, dir) }
-                .softPress(
-                    onClick = {
-                        store.recordLaunch(app.packageName)
-                        val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                        if (intent != null) {
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            runCatching { context.startActivity(intent) }
-                        }
-                    },
-                    onLongClick = { onLongPress(app) }
-                )
+            modifier = Modifier.size(spec.dockIconSize).softPress(
+                onClick = {
+                    val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+                    if (intent != null) { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); runCatching { context.startActivity(intent) } }
+                },
+                onLongClick = { onLongPress(app) },
+            ),
         ) {
             val bitmap = icon
             if (bitmap != null) {
-                Image(bitmap, app.label, Modifier.size(46.dp).clip(CircleShape))
+                Image(bitmap, app.label, Modifier.size(spec.dockIconSize).clip(CircleShape))
             } else {
-                Box(
-                    Modifier.size(46.dp).clip(CircleShape).background(Color(0x991E1E2E)),
-                    Alignment.Center
-                ) { BarLabel(app.label.take(1), color = ThemeState.accent, bold = true) }
+                Box(Modifier.size(spec.dockIconSize).clip(CircleShape).background(Color(0xFF1E1E2E)), Alignment.Center) {
+                    BarLabel(app.label.take(1), color = ThemeState.accent, bold = true)
+                }
             }
             val badge = badges[app.packageName] ?: 0
             if (badge > 0) {
-                Box(
-                    modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape)
-                        .background(Color(0xFFF38BA8)).padding(horizontal = 4.dp)
-                ) { BarLabel(badge.toString(), color = Color.Black, size = 9, bold = true) }
+                Box(modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Color(0xFFF38BA8)).padding(horizontal = 4.dp)) {
+                    BarLabel(badge.toString(), color = Color.Black, size = 9, bold = true)
+                }
             }
         }
         if (showLabel) {
-            Spacer(Modifier.height(2.dp))
-            BarLabel(renames[app.packageName] ?: app.label, size = 9)
+            Spacer(Modifier.height(3.dp))
+            Box(Modifier.fillMaxWidth().padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+                BarLabel(renames[app.packageName] ?: app.label, size = 9)
+            }
         }
     }
 }

@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         applyImmersive(this)
-        window.decorView.setOnSystemUiVisibilityChangeListener { window.decorView.postDelayed({ applyImmersive(this@MainActivity) }, 120) }; initTheme(this@MainActivity); setContent { SweetLauncherApp() }
+        window.decorView.setOnSystemUiVisibilityChangeListener { window.decorView.postDelayed({ applyImmersive(this@MainActivity) }, 120) }; initTheme(this@MainActivity); setContent { AdaptiveDensityProvider { SweetLauncherApp() } }
     }
 
     override fun onResume() { super.onResume(); applyImmersive(this) }; override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -447,7 +447,7 @@ private fun bluetoothOn(context: Context): Boolean =
 // Theme (Hyprland-style tiling, no blur)
 // ---------------------------------------------------------------------------
 
-private val Panel = Color(0xCC11111B)
+private val Panel = Color(0xF511111B)
 private val PanelSoft = Color(0x991E1E2E)
 private val Border: Color get() = ThemeState.border
 private val Accent: Color get() = ThemeState.accent
@@ -541,7 +541,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding().padding(top = 30.dp)
+            .statusBarsPadding().padding(top = 6.dp)
             .padding(horizontal = 24.dp, vertical = 16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -674,7 +674,7 @@ fun SweetLauncherApp() {
 private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
     val context = LocalContext.current
     val apps by produceState(initialValue = emptyList<AppEntry>()) { value = loadApps(context) }
-    var drawerOpen by remember { mutableStateOf(false) }
+    var drawerOpen by remember { mutableStateOf(false) }; var drawerDrag by remember { mutableStateOf(0f) }; var downDrag by remember { mutableStateOf(0f) }; var drawerDrag by remember { mutableStateOf(0f) }; var downDrag by remember { mutableStateOf(0f) }
     var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var revision by remember { mutableStateOf(0) }
     val renames = remember(revision) { store.renames }
@@ -703,28 +703,25 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
                 }
             }
     ) {
-        WallpaperBackground(); // Home (and its clock/status ticks) only composes while visible.
+        WallpaperBackground()
         if (!drawerOpen) {
+            val spec = LocalAdaptiveSpec.current
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding().padding(top = 30.dp)
-                    .padding(horizontal = 22.dp, vertical = 14.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 2.dp)
+                    .padding(horizontal = spec.pagePadding, vertical = 6.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(spec.gap),
             ) {
-                Spacer(Modifier.height(6.dp)); if (isOneHandMode(context)) Spacer(Modifier.weight(0.35f)); HyprlandBar(onOpenSetup)
-                // Clock/date live in the Hyprland bar center.
-                TwoColumnCards(apps.size); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Column(Modifier.weight(1f)) { WidgetSection() }; Column(Modifier.weight(1f)) { FolderSection(apps, renames, store, onLongPress = { menuApp = it }) } }
-                Workspace(
-                    apps = pinnedApps,
-                    renames = renames,
-                    store = store,
-                    onLongPress = { menuApp = it }
-                )
-                Spacer(Modifier.weight(1f))
-                AllAppsButton { drawerOpen = true }; if (false) ActionButton("All apps") {
-                    drawerOpen = true
+                if (isOneHandMode(context)) Spacer(Modifier.weight(0.18f))
+                HyprlandBar(onOpenSetup)
+                Spacer(Modifier.weight(0.35f))
+                TwoColumnCards(apps.size)
+                Row(horizontalArrangement = Arrangement.spacedBy(spec.gap)) {
+                    Column(Modifier.weight(1f)) { WidgetSection() }
+                    Column(Modifier.weight(1f)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }) }
                 }
+                Spacer(Modifier.weight(0.65f))
+                AllAppsButton { drawerOpen = true }
                 SmallDock(dockApps, renames, store, onLongPress = { menuApp = it })
                 Spacer(Modifier.height(8.dp))
             }
@@ -1118,8 +1115,8 @@ private fun AppDrawer(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xE611111B))
-            .statusBarsPadding().padding(top = 30.dp)
+            .background(Color(0xF511111B))
+            .statusBarsPadding().padding(top = 6.dp)
             .padding(horizontal = 22.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -1128,9 +1125,9 @@ private fun AppDrawer(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Label("apps (${filtered.size})", size = 20, bold = true)
+            Label("apps", size = 18, bold = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallButton(if (showHidden) "hide hidden" else "show hidden (${hidden.size})") {
+                SmallButton(if (showHidden) "hide hidden" else "show hidden") {
                     showHidden = !showHidden
                 }
                 SmallButton("close") { onClose() }
@@ -1144,7 +1141,7 @@ private fun AppDrawer(
                 .border(1.dp, Border, RoundedCornerShape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
-            if (query.isEmpty()) Label("Search apps... (ranked by how often you open them)", color = TextDim)
+            if (query.isEmpty()) Label("Search", color = TextDim)
             BasicTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -1204,28 +1201,21 @@ private fun AppRow(
     renames: Map<String, String>,
     store: LauncherStore,
     launchCount: Int,
-    onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}
+    onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {},
 ) {
     val context = LocalContext.current
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(PanelSoft)
-            .dragReorder(onMove).softPress(
-                { launchApp(context, store, app) },
-                { onLongPress(app) }
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PanelSoft)
+            .dragReorder(onMove).softPress({ launchApp(context, store, app) }, { onLongPress(app) })
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AppIcon(app, 40)
-        Column(Modifier.weight(1f)) {
-            Label(renames[app.packageName] ?: app.label, size = 16)
-            Label(app.packageName, color = TextDim, size = 11)
+        AppIcon(app, 32)
+        if (showLabel) {
+            Box(Modifier.weight(1f)) { Label(renames[app.packageName] ?: app.label, size = 15) }
+        } else {
+            Spacer(Modifier.weight(1f))
         }
-        if (launchCount > 0) Label("x$launchCount", color = Good, size = 11, bold = true)
-        Label(">", color = Accent, bold = true)
     }
 }
