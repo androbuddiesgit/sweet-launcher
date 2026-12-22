@@ -58,8 +58,8 @@ import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 private // Top bar: workspace + gear only (no duplicate clock/battery/wifi)
-val BarBg = Color(0xF511111B)
-private val CardBg = Color(0xF511111B)
+val BarBg: Color get() = Color(0xFF11111B).copy(alpha = maxOf(UiPrefs.cardAlpha, 0.92f))
+private val CardBg: Color get() = Color(0xFF11111B).copy(alpha = UiPrefs.cardAlpha)
 private val TextMain2 = Color(0xFFCDD6F4)
 private val TextDim2 = Color(0xFFA6ADC8)
 private val Good2 = Color(0xFFA6E3A1)
@@ -69,7 +69,7 @@ object WorkspaceState {
 }
 
 @Composable
-private fun BarLabel(text: String, color: Color = TextMain2, size: Int = 12, bold: Boolean = false) {
+private fun BarLabel(text: String, color: Color = TextMain2, size: Int = 12, bold: Boolean = false) { if (LocalTypingEnabled.current) { TypingBasicText(text, TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)); return }
     BasicText(
         text = text,
         style = TextStyle(
@@ -105,7 +105,7 @@ private fun batteryLevel(context: Context): Int {
 @Composable
 fun HyprlandBar(onOpenSetup: () -> Unit) {
     val context = LocalContext.current
-    val workspace by WorkspaceState.current.collectAsState()
+    val workspace = WorkspaceState.page
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BarBg)
             .border(1.dp, ThemeState.border, RoundedCornerShape(16.dp))
@@ -114,15 +114,15 @@ fun HyprlandBar(onOpenSetup: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BarLabel("ws", color = ThemeState.accent, size = 11, bold = true)
+            BarLabel(UiPrefs.workspaceName(context, workspace), color = ThemeState.accent, size = 11, bold = true)
             for (i in 1..5) {
                 val current = i == workspace
                 Box(
                     modifier = Modifier.size(if (current) 24.dp else 20.dp).clip(RoundedCornerShape(8.dp))
                         .background(if (current) ThemeState.accent else Color(0xFF26263A))
-                        .clickable { WorkspaceState.set(context, i) },
+                        .clickable { WorkspaceState.page = i },
                     contentAlignment = Alignment.Center,
-                ) { BarLabel(i.toString(), color = if (current) Color.Black else TextDim, size = 11, bold = current) }
+                ) { BarLabel(i.toString(), color = if (current) Color.Black else TextDim2, size = 11, bold = current) }
             }
         }
         Box(
@@ -137,7 +137,7 @@ private fun SmallCard(modifier: Modifier = Modifier, content: @Composable () -> 
     Box(
         modifier = modifier.clip(RoundedCornerShape(12.dp)).background(CardBg)
             .border(1.dp, ThemeState.border, RoundedCornerShape(12.dp))
-            .softSize().softEnter().padding(12.dp)
+            .softSize().softEnter().padding(LocalAdaptiveSpec.current.cardPadding)
     ) { content() }
 }
 
@@ -147,11 +147,11 @@ fun TwoColumnCards(appCount: Int) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NeofetchCard(appCount)
-            NotesCard()
+            if (!UiPrefs.hideNotes) NotesCard()
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             DateCard()
-            MediaVisualizerCard()
+            if (!UiPrefs.hideMedia) MediaVisualizerCard()
         }
     }
 }
@@ -306,7 +306,7 @@ fun AllAppsButton(onClick: () -> Unit) {
 fun SmallDock(
     dockApps: List<AppEntry>,
     renames: Map<String, String>,
-    store: IconStore,
+    store: LauncherStore,
     onLongPress: (AppEntry) -> Unit,
 ) {
     Row(
@@ -325,14 +325,14 @@ fun SmallDock(
 private fun DockIcon(
     app: AppEntry,
     renames: Map<String, String>,
-    store: IconStore,
+    store: LauncherStore,
     onLongPress: (AppEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val spec = LocalAdaptiveSpec.current
-    val icon = remember(app.packageName) { store.bitmapFor(app) }
-    val badges by BadgeState.counts.collectAsState()
+    val iconSize = spec.dockIconSize.value.toInt()
+    val badges = MediaNotificationListener.badges
     val showLabel = dockLabelEnabled(context)
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -344,9 +344,9 @@ private fun DockIcon(
                 onLongClick = { onLongPress(app) },
             ),
         ) {
-            val bitmap = icon
-            if (bitmap != null) {
-                Image(bitmap, app.label, Modifier.size(spec.dockIconSize).clip(CircleShape))
+            AppIcon(app, iconSize)
+            if (false) {
+                Spacer(Modifier.size(spec.dockIconSize))
             } else {
                 Box(Modifier.size(spec.dockIconSize).clip(CircleShape).background(Color(0xFF1E1E2E)), Alignment.Center) {
                     BarLabel(app.label.take(1), color = ThemeState.accent, bold = true)
