@@ -151,12 +151,12 @@ fun ResizableCard(id: String, modifier: Modifier = Modifier, content: @Composabl
                 listOf("S" to 0.78f, "M" to 1f, "L" to 1.24f).forEach { (label, s) ->
                     val active = kotlin.math.abs(CardSizes.scale(id) - s) < 0.03f
                     Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (active) SweetGradient else Color.Black.copy(alpha = 0.45f))
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (active) Color(0xFF9333EA) else Color.Black.copy(alpha = 0.45f))
                             .clickable { CardSizes.selected = id; CardSizes.set(context, id, s) }.padding(horizontal = 8.dp, vertical = 4.dp))
                 }
             }
             Box(Modifier.align(Alignment.BottomEnd).size(34.dp).clip(RoundedCornerShape(topStart = 14.dp, bottomEnd = 14.dp))
-                .background(if (editing) SweetGradient else Color.Black.copy(alpha = 0.45f))
+                .background(if (editing) Color(0x339333EA) else Color.Black.copy(alpha = 0.45f))
                 .pointerInput(id) { detectDragGestures { change, drag -> change.consume(); CardSizes.selected = id; CardSizes.set(context, id, CardSizes.scale(id) + (drag.x + drag.y) / 420f) } },
                 contentAlignment = Alignment.Center) {
                 Text("\u2922", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
