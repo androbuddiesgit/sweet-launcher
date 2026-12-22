@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Transparent window over the system wallpaper: the wallpaper shows
-         through without the app ever reading it (no wallpaper permission). -->
+    <!-- System status bar stays visible with a dark background blending
+         into the Hyprland bar; light status icons. Wallpaper shows
+         through the transparent window when system mode is chosen. -->
     <style name="Theme.SweetLauncher" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowIsTranslucent">true</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">#11111B</item>
+        <item name="android:navigationBarColor">#11111B</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>
