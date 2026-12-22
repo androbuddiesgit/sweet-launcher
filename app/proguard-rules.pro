@@ -3,4 +3,5 @@
 -keep class id.androbuddies.sweetlauncher.MainActivity { *; }
 -keep class id.androbuddies.sweetlauncher.MediaNotificationListener { *; }
 -keep class id.androbuddies.sweetlauncher.LockAdminReceiver { *; }
+-keep class id.androbuddies.sweetlauncher.LockAccessibilityService { *; }
 -dontwarn org.json.**
