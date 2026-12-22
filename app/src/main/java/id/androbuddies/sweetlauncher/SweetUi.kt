@@ -8,7 +8,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +28,9 @@ import kotlin.math.abs
 object EditModeState { var active by mutableStateOf(false) }
 
 val SweetGradient = Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF9333EA), Color(0xFFEC4899), Color(0xFFF97316)))
+
+@Composable
+fun Text(text: String, color: Color = Color.White, fontSize: TextUnit = 14.sp, fontWeight: FontWeight? = null, modifier: Modifier = Modifier) { BasicText(text, modifier = modifier, style = TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight)) }
 
 @Composable
 fun BlurCard(modifier: Modifier = Modifier, corner: Int = 24, content: @Composable BoxScope.() -> Unit) {
