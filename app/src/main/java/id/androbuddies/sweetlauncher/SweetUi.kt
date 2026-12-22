@@ -1,5 +1,9 @@
 package id.androbuddies.sweetlauncher
 
+import android.content.Context
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.platform.LocalContext
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,12 +68,12 @@ fun Modifier.workspaceSwipe(onSwipeLeft: () -> Unit, onSwipeRight: () -> Unit): 
 @Composable
 fun LetterRail(letters: List<String>, selected: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     if (letters.isEmpty()) return
-    Box(modifier.width(32.dp).fillMaxHeight().padding(vertical = 8.dp)) {
+    Box(modifier.width(21.dp).fillMaxHeight().padding(vertical = 8.dp)) {
         Box(Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)).blur(18.dp).background(SweetGradient, alpha = 0.45f))
         Column(Modifier.fillMaxSize().pointerInput(letters) { detectTapGestures { pos -> val i = (pos.y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex); onSelect(letters[i]) } }.pointerInput(letters) { detectVerticalDragGestures { change, _ -> change.consume(); val i = (change.position.y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex); onSelect(letters[i]) } }, verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
             letters.forEach { letter ->
                 val active = letter == selected
-                Text(letter, color = if (active) Color.White else Color.White.copy(alpha = 0.75f), fontSize = if (active) 15.sp else 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (active) Color.White.copy(alpha = 0.30f) else Color.Transparent).padding(horizontal = 4.dp, vertical = 1.dp).clickable { onSelect(letter) })
+                Text(letter, color = if (active) Color.White else Color.White.copy(alpha = 0.75f), fontSize = if (active) 12.sp else 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (active) Color.White.copy(alpha = 0.30f) else Color.Transparent).padding(horizontal = 4.dp, vertical = 1.dp).clickable { onSelect(letter) })
             }
         }
     }
@@ -96,6 +100,67 @@ fun EditModeBar(onSetup: () -> Unit, onDone: () -> Unit, modifier: Modifier = Mo
             Text("Setup", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.25f)).clickable { onSetup() }.padding(horizontal = 12.dp, vertical = 8.dp))
             Spacer(Modifier.width(8.dp))
             Text("Selesai", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(SweetGradient).clickable { onDone() }.padding(horizontal = 12.dp, vertical = 8.dp))
+        }
+    }
+}
+
+fun Modifier.swipeUpDown(onSwipeUp: () -> Unit, onSwipeDown: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        var startY = 0f; var startX = 0f; var tracking = false; var fired = false
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull() ?: continue
+            if (change.pressed && !tracking) { tracking = true; fired = false; startY = change.position.y; startX = change.position.x }
+            if (tracking && change.pressed && !fired) {
+                val dy = change.position.y - startY
+                val dx = change.position.x - startX
+                if (kotlin.math.abs(dy) > 64f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.4f) {
+                    fired = true; change.consume()
+                    if (dy < 0) onSwipeUp() else onSwipeDown()
+                }
+            }
+            if (!change.pressed) tracking = false
+        }
+    }
+}
+
+object CardSizes {
+    var scales by mutableStateOf<Map<String, Float>>(emptyMap())
+    var selected by mutableStateOf<String?>(null)
+    fun load(context: Context) {
+        val p = context.getSharedPreferences("card_sizes", Context.MODE_PRIVATE)
+        scales = p.all.mapNotNull { (k, v) -> (v as? Float)?.let { k to it } }.toMap()
+    }
+    fun scale(id: String): Float = (scales[id] ?: 1f).coerceIn(0.72f, 1.30f)
+    fun set(context: Context, id: String, scale: Float) {
+        val s = scale.coerceIn(0.72f, 1.30f)
+        scales = scales + (id to s)
+        context.getSharedPreferences("card_sizes", Context.MODE_PRIVATE).edit().putFloat(id, s).apply()
+    }
+}
+
+@Composable
+fun ResizableCard(id: String, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { CardSizes.load(context) }
+    val editing = EditModeState.active && CardSizes.selected == id
+    Box(modifier.pointerInput(id) { detectTapGestures(onLongPress = { EditModeState.active = true; CardSizes.selected = id }) }) {
+        content()
+        if (EditModeState.active) {
+            Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("S" to 0.78f, "M" to 1f, "L" to 1.24f).forEach { (label, s) ->
+                    val active = kotlin.math.abs(CardSizes.scale(id) - s) < 0.03f
+                    Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (active) SweetGradient else Color.Black.copy(alpha = 0.45f))
+                            .clickable { CardSizes.selected = id; CardSizes.set(context, id, s) }.padding(horizontal = 8.dp, vertical = 4.dp))
+                }
+            }
+            Box(Modifier.align(Alignment.BottomEnd).size(34.dp).clip(RoundedCornerShape(topStart = 14.dp, bottomEnd = 14.dp))
+                .background(if (editing) SweetGradient else Color.Black.copy(alpha = 0.45f))
+                .pointerInput(id) { detectDragGestures { change, drag -> change.consume(); CardSizes.selected = id; CardSizes.set(context, id, CardSizes.scale(id) + (drag.x + drag.y) / 420f) } },
+                contentAlignment = Alignment.Center) {
+                Text("\u2922", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
         }
     }
 }
