@@ -69,7 +69,7 @@ object WorkspaceState {
 }
 
 @Composable
-private fun BarLabel(text: String, color: Color = TextMain2, size: Int = 12, bold: Boolean = false) { if (LocalTypingEnabled.current) { TypingBasicText(text, TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)); return }; BasicText(text = text, style = TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis) }; @Composable private fun BarLabelUnused(text: String, color: Color = TextMain2, size: Int = 12, bold: Boolean = false) { if (LocalTypingEnabled.current) { TypingBasicText(text, TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)); return }
+private fun BarLabel(text: String, color: Color = TextMain2, size: Int = 12, bold: Boolean = false) { if (LocalTypingEnabled.current) { TypingBasicText(text, TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)); return } { if (LocalTypingEnabled.current) { TypingBasicText(text, TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)); return }; BasicText(text = text, style = TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis) }; @Composable private fun BarLabelUnused(text: String, color: Color = TextMain2, size: Int = 12, bold: Boolean = false) { if (LocalTypingEnabled.current) { TypingBasicText(text, TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)); return }
     BasicText(
         text = text,
         style = TextStyle(
@@ -128,7 +128,7 @@ fun HyprlandBar(onOpenSetup: () -> Unit) {
         Box(
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpenSetup() }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
-        ) { BarLabel("gear", color = TextMain, size = 11, bold = true) }
+        ) { BarLabel("gear", color = TextMain2, size = 11, bold = true) }
     }
 }
 
