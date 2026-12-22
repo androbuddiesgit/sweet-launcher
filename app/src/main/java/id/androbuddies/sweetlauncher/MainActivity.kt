@@ -723,12 +723,13 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
                 HyprlandBar(onOpenSetup)
                 Spacer(Modifier.height(6.dp))
                 ResizableCard("media", Modifier.fillMaxWidth().height((150 * CardSizes.scale("media")).dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalTypingEnabled provides true) { TwoColumnCards(apps.size) }
-                } Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                }
+Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Column(Modifier.weight(1f).fillMaxHeight()) { ResizableCard("widget", Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { WidgetSection() } } }
                     Column(Modifier.weight(1f).fillMaxHeight()) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }) }
                 }
-                Spacer(Modifier.weight(1f).aspectRatio(1f))
-                AllAppsButton { drawerOpen = true }; if (EditModeState.active) EditModeBar(onSetup = { EditModeState.active = false; onOpenSetup() }, onDone = { EditModeState.active = false })
+                Spacer(Modifier.height(4.dp))
+AllAppsButton { drawerOpen = true }; if (EditModeState.active) EditModeBar(onSetup = { EditModeState.active = false; onOpenSetup() }, onDone = { EditModeState.active = false })
                 SmallDock(dockApps, renames, store, onLongPress = { menuApp = it })
                 Spacer(Modifier.height(8.dp))
             }
