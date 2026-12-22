@@ -1,5 +1,13 @@
 package id.androbuddies.sweetlauncher
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.launch
+
 import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
 import android.app.role.RoleManager
@@ -461,10 +469,10 @@ private fun TiledBox(modifier: Modifier = Modifier, content: @Composable () -> U
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Panel)
+            .background(Panel.copy(alpha = 0.62f)).background(SweetGradient, alpha = 0.18f)
             .border(2.dp, Border, RoundedCornerShape(12.dp)).softSize().softEnter()
             .padding(12.dp)
-    ) { content() }
+    ) { Box(Modifier.matchParentSize().blur(20.dp).background(SweetGradient, alpha = 0.25f)); Box(Modifier.padding(12.dp)) { content() } }
 }
 
 @Composable
@@ -548,7 +556,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
     ) {
         TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label("SweetLauncher setup", size = 22, bold = true)
+                Label("SweetLauncher setup", size = 22, bold = true); SettingsGroupHeader("Settings", "Umum · Tampilan · Gesture · Backup")
                 Label(
                     "Only what a launcher needs. No location, contacts, storage, " +
                         "camera or microphone access, and nothing is requested silently.",
@@ -558,7 +566,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
         }
         TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label("1. Default home app", bold = true)
+                SettingsGroupHeader("Umum", "Default home, akses dan izin"); Label("1. Default home app", bold = true)
                 Label("So the Home button opens SweetLauncher. Android shows its own confirmation.", color = TextDim)
                 Label(
                     if (homeHeld) "Status: SweetLauncher is your home app" else "Status: not set yet",
@@ -604,7 +612,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
         }
         TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label("4. Double-tap lock (optional)", bold = true)
+                SettingsGroupHeader("Gesture", "Cubit dua jari: Setup · Geser kiri/kanan: workspace · Tekan lama: mode edit"); Label("4. Gesture: double-tap to lock", bold = true)
                 Label(
                     "Recommended: enable SweetLauncher lock in Accessibility settings. It uses the system lock action and keeps fingerprint unlock. Or enable device admin (force-lock only) as fallback. Double-tap works only after one is enabled. " +
                         "Swipe down opens notifications, " +
@@ -618,7 +626,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
         }
         TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label("5. Wallpaper, Wi-Fi and Bluetooth", bold = true)
+                SettingsGroupHeader("Tampilan", "Wallpaper, tema, ikon, grid dan kartu blur"); Label("5. Wallpaper, Wi-Fi and Bluetooth", bold = true)
                 Label(
                     "Transparent window: wallpaper shows through without ever " +
                         "being read. Wi-Fi/Bluetooth are read-only indicators; " +
@@ -629,7 +637,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
         }
         TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label("6. Backup / restore (JSON)", bold = true)
+                SettingsGroupHeader("Backup", "Ekspor dan impor pengaturan JSON"); Label("6. Backup / restore (JSON)", bold = true)
                 Label(
                     "Exports pinned favorites, hidden apps, dock, renames and " +
                         "launch counts to a JSON file you choose.",
@@ -693,8 +701,10 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .pinchToSetup { EditModeState.active = false; onOpenSetup() }
+            .workspaceSwipe({ WorkspaceState.page = (WorkspaceState.page + 1).coerceAtMost(4) }, { WorkspaceState.page = (WorkspaceState.page - 1).coerceAtLeast(0) })
             .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { lockScreen(context) })
+                detectTapGestures(onDoubleTap = { lockScreen(context) }, onLongPress = { EditModeState.active = true })
             }
             .pointerInput(Unit) {
                 detectVerticalDragGestures { _, dragAmount ->
@@ -721,7 +731,7 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
                     Column(Modifier.weight(1f)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }) }
                 }
                 Spacer(Modifier.weight(0.65f))
-                AllAppsButton { drawerOpen = true }
+                AllAppsButton { drawerOpen = true }; if (EditModeState.active) EditModeBar(onSetup = { EditModeState.active = false; onOpenSetup() }, onDone = { EditModeState.active = false })
                 SmallDock(dockApps, renames, store, onLongPress = { menuApp = it })
                 Spacer(Modifier.height(8.dp))
             }
@@ -827,7 +837,7 @@ private fun AppMenu(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Panel)
+                .background(Panel.copy(alpha = 0.62f)).background(SweetGradient, alpha = 0.18f)
                 .border(2.dp, Border, RoundedCornerShape(14.dp))
                 .clickable { }
                 .padding(horizontal = 24.dp, vertical = 16.dp),
@@ -926,7 +936,7 @@ private fun Indicator(text: String, active: Boolean, modifier: Modifier, onClick
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(Panel)
+            .background(Panel.copy(alpha = 0.62f)).background(SweetGradient, alpha = 0.18f)
             .border(1.dp, if (active) Border else TextDim, RoundedCornerShape(10.dp))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -1018,7 +1028,7 @@ private fun AppTile(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Panel)
+            .background(Panel.copy(alpha = 0.62f)).background(SweetGradient, alpha = 0.18f)
             .border(1.dp, Border, RoundedCornerShape(12.dp))
             .dragReorder(onMove).softPress(
                 { launchApp(context, store, app) },
@@ -1111,7 +1121,7 @@ private fun AppDrawer(
             val first = display(it).firstOrNull()?.uppercaseChar() ?: '#'
             if (first.isLetter()) first else '#'
         }.toSortedMap()
-    }
+    }; val listState = rememberLazyListState(); val scope = rememberCoroutineScope(); var selectedLetter by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1143,7 +1153,7 @@ private fun AppDrawer(
         ) {
             if (query.isEmpty()) Label("Search", color = TextDim)
             BasicTextField(
-                value = query,
+                value = query, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { filtered.firstOrNull()?.let { launchApp(context, store, it); onClose() } }, onDone = { filtered.firstOrNull()?.let { launchApp(context, store, it); onClose() } }),
                 onValueChange = { query = it },
                 singleLine = true,
                 textStyle = TextStyle(color = TextMain, fontSize = 16.sp, fontFamily = FontFamily.Monospace),
@@ -1152,7 +1162,7 @@ private fun AppDrawer(
             )
         }
         DrawerExtras(query); Label("Long-press an app: pin, hide, rename, dock, folder, info. Drag after long-press to reorder.", color = TextDim, size = 11)
-        LazyColumn(
+        Box(Modifier.weight(1f)) { LazyColumn(state = listState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -1179,9 +1189,7 @@ private fun AppDrawer(
                 }
             }
             item { Spacer(Modifier.height(32.dp)) }
-        }
-    }
-}
+        }; if (query.isBlank()) LetterRail(letters = sections.keys.toList(), selected = selectedLetter, onSelect = { letter -> selectedLetter = letter; val idx = (if (frequent.isNotEmpty()) 1 + frequent.size else 0) + sections.entries.takeWhile { it.key < letter }.sumOf { 1 + it.value.size }; scope.launch { listState.animateScrollToItem(idx) } }, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) } } }
 
 @Composable
 private fun SmallButton(text: String, onClick: () -> Unit) {
