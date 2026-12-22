@@ -32,16 +32,16 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
 /**
- * Re-apply immersive fullscreen. Called on create, resume, every window
- * focus change, after Back closes the drawer/menu, and whenever the
- * system bars become visible again (edge-swipe / back gesture), so the
- * status bar never stays on screen.
+ * Keep the system status bar visible with a dark Hyprland-style background
+ * and light icons, blending into the launcher top bar. Re-applied on
+ * create, resume, every window focus change, and after Back. No immersive
+ * hiding: the status bar always stays on screen.
  */
 fun applyImmersive(activity: Activity) {
     val window = activity.window
-    WindowCompat.setDecorFitsSystemWindows(window, false)
+    WindowCompat.setDecorFitsSystemWindows(window, false); window.statusBarColor = 0xFF11111B.toInt(); window.navigationBarColor = 0xFF11111B.toInt()
     WindowInsetsControllerCompat(window, window.decorView).apply {
-        hide(WindowInsetsCompat.Type.systemBars())
+        show(WindowInsetsCompat.Type.systemBars()); isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
         systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
