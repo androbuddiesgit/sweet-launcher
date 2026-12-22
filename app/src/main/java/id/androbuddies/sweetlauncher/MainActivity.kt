@@ -674,7 +674,7 @@ fun SweetLauncherApp() {
 private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
     val context = LocalContext.current
     val apps by produceState(initialValue = emptyList<AppEntry>()) { value = loadApps(context) }
-    var drawerOpen by remember { mutableStateOf(false) }; var drawerDrag by remember { mutableStateOf(0f) }; var downDrag by remember { mutableStateOf(0f) }; var drawerDrag by remember { mutableStateOf(0f) }; var downDrag by remember { mutableStateOf(0f) }
+    var drawerOpen by remember { mutableStateOf(false) }; var drawerDrag by remember { mutableStateOf<Float>(0f) }; var downDrag by remember { mutableStateOf<Float>(0f) }
     var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var revision by remember { mutableStateOf(0) }
     val renames = remember(revision) { store.renames }
@@ -705,7 +705,7 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
     ) {
         WallpaperBackground()
         if (!drawerOpen) {
-            val spec = LocalAdaptiveSpec.current
+            val spec = LocalAdaptiveSpec.current; androidx.compose.runtime.LaunchedEffect(Unit) { UiPrefs.load(context) }
             Column(
                 modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 2.dp)
                     .padding(horizontal = spec.pagePadding, vertical = 6.dp)
@@ -715,7 +715,7 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
                 if (isOneHandMode(context)) Spacer(Modifier.weight(0.18f))
                 HyprlandBar(onOpenSetup)
                 Spacer(Modifier.weight(0.35f))
-                TwoColumnCards(apps.size)
+                androidx.compose.runtime.CompositionLocalProvider(LocalTypingEnabled provides true) { TwoColumnCards(apps.size) }
                 Row(horizontalArrangement = Arrangement.spacedBy(spec.gap)) {
                     Column(Modifier.weight(1f)) { WidgetSection() }
                     Column(Modifier.weight(1f)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }) }
