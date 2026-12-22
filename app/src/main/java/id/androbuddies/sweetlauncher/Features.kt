@@ -503,10 +503,7 @@ fun WidgetSection() {
                         },
                         modifier = Modifier.fillMaxWidth().height((150 * CardSizes.scale("widget")).dp)
                     )
-                    Box(
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                runCatching { host.deleteAppWidgetId(id) }
+                    if (EditModeState.active) Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { runCatching { host.deleteAppWidgetId(id) }
                                 saveIds(widgetIds - id)
                             }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
