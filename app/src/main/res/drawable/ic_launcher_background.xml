@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SweetLauncher adaptive icon background: blue-purple-pink-orange gradient with a dock bar at the bottom. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="0" android:endX="108" android:endY="108" android:type="linear">
+                <item android:offset="0" android:color="#2563EB" />
+                <item android:offset="0.38" android:color="#9333EA" />
+                <item android:offset="0.72" android:color="#EC4899" />
+                <item android:offset="1" android:color="#F97316" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- dock -->
+    <path android:fillColor="#33FFFFFF" android:pathData="M14,84h80a7,7 0,0 1,7 7v3a7,7 0,0 1,-7 7h-80a7,7 0,0 1,-7 -7v-3a7,7 0,0 1,7 -7z" />
+    <path android:fillColor="#CCFFFFFF" android:pathData="M28,89.5m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path android:fillColor="#CCFFFFFF" android:pathData="M80,89.5m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+</vector>
