@@ -16,6 +16,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ripple
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -158,7 +159,7 @@ fun Modifier.softPress(onClick: () -> Unit, onLongClick: () -> Unit): Modifier =
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
+        targetValue = if (pressed) 0.92f else 1f,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
         label = "softPress"
     )
@@ -167,7 +168,7 @@ fun Modifier.softPress(onClick: () -> Unit, onLongClick: () -> Unit): Modifier =
         scaleY = scale
     }.combinedClickable(
         interactionSource = interaction,
-        indication = null,
+        indication = ripple(),
         onClick = onClick,
         onLongClick = onLongClick
     )
