@@ -69,7 +69,7 @@ object WorkspaceState {
 }
 
 @Composable
-private fun BarLabel(text: String, color: Color = TextMain2, size: Int = 12, bold: Boolean = false) { if (LocalTypingEnabled.current) { TypingBasicText(text, TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)); return }
+private fun BarLabel(text: String, color: Color = TextMain2, size: Int = 12, bold: Boolean = false) { if (LocalTypingEnabled.current) { TypingBasicText(text, TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)); return }; BasicText(text = text, style = TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis) }; private fun BarLabelUnused(text: String, color: Color = TextMain2, size: Int = 12, bold: Boolean = false) { if (LocalTypingEnabled.current) { TypingBasicText(text, TextStyle(color = color, fontSize = size.sp, fontFamily = FontFamily.Monospace, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)); return }
     BasicText(
         text = text,
         style = TextStyle(
