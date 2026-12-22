@@ -16,7 +16,13 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ripple
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.IndicationInstance
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -155,6 +161,7 @@ fun Modifier.softEnter(): Modifier = composed {
 
 /** Press feedback for tiles/rows: gentle 0.97 scale, long-press included. */
 @OptIn(ExperimentalFoundationApi::class)
+object SweetRipple : Indication { @Composable override fun rememberUpdatedInstance(interactionSource: MutableInteractionSource): IndicationInstance { val instance = remember { SweetRippleInstance() }; LaunchedEffect(interactionSource) { interactionSource.interactions.collect { when (it) { is PressInteraction.Press -> instance.pos = it.pressPosition; is PressInteraction.Release, is PressInteraction.Cancel -> instance.pos = null } } }; return instance } } class SweetRippleInstance : IndicationInstance { var pos by mutableStateOf<Offset?>(null); override fun ContentDrawScope.drawIndication() { drawContent(); pos?.let { drawCircle(Color.White.copy(alpha = 0.28f), radius = size.maxDimension * 0.75f, center = it) } } }
 fun Modifier.softPress(onClick: () -> Unit, onLongClick: () -> Unit): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -168,7 +175,7 @@ fun Modifier.softPress(onClick: () -> Unit, onLongClick: () -> Unit): Modifier =
         scaleY = scale
     }.combinedClickable(
         interactionSource = interaction,
-        indication = ripple(),
+        indication = SweetRipple,
         onClick = onClick,
         onLongClick = onLongClick
     )
