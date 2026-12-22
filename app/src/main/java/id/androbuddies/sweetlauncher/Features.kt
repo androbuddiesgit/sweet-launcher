@@ -375,9 +375,7 @@ private fun MiniAppTile(
         modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xF511111B))
             .border(1.dp, ThemeState.border, RoundedCornerShape(12.dp))
             .softPress(
-                onClick = { AppLock.launch(context, store, app) }
-                },
-                onLongClick = { onLongPress(app) }
+                onClick = { AppLock.launch(context, store, app) }, onLongClick = { onLongPress(app) }
             )
             .padding(10.dp),
         contentAlignment = Alignment.Center
