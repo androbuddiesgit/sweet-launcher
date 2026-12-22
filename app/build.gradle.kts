@@ -12,14 +12,19 @@ android {
         applicationId = "id.androbuddies.sweetlauncher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         vectorDrawables { useSupportLibrary = true }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 minify + resource shrinking. Signed with the debug key so
+            // the CI-built APK stays directly installable; replace with a
+            // real release keystore for store distribution.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
