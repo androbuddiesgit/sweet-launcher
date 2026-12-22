@@ -135,7 +135,7 @@ fun HyprlandBar(onOpenSetup: () -> Unit) {
 @Composable
 private fun SmallCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x991E1E2E)).background(SweetGradient, alpha = 0.28f))
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x991E1E2E)).background(SweetGradient, alpha = 0.28f)radient, alpha = 0.28f))
             .softSize().softEnter().padding(LocalAdaptiveSpec.current.cardPadding)
     ) { content() }
 }
