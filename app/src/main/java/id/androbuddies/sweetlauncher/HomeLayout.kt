@@ -333,7 +333,7 @@ private fun DockIcon(
     val spec = LocalAdaptiveSpec.current
     val iconSize = spec.dockIconSize.value.toInt()
     val badges = MediaNotificationListener.badges.value
-    val showLabel = dockLabelEnabled(context)
+    val showLabel = context.getSharedPreferences("sweet_launcher", 0).getBoolean("dock_labels", true)
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier.size(spec.dockIconSize).softPress(
