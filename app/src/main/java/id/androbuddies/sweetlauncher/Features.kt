@@ -392,9 +392,7 @@ private fun MiniAppTile(
                 }
             }
             Spacer(Modifier.height(6.dp))
-            FeatureLabel(renames[app.packageName] ?: app.label, size = 11)
-        }
-    }
+            FeatureLabel(renames[app.packageName] ?: app.label, size = 11) }; LockBadge(app, Modifier.align(Alignment.TopEnd)) }
 }
 
 
