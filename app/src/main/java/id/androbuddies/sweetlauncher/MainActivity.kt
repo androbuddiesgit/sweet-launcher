@@ -473,7 +473,7 @@ private fun TiledBox(modifier: Modifier = Modifier, content: @Composable () -> U
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Panel.copy(alpha = if (cardGradientEnabled()) 0.62f else 0.94f)).then(if (cardGradientEnabled()) Modifier.background(SweetGradient, alpha = 0.18f) else Modifier)
+            .background(Panel.copy(alpha = 0.94f))
             .border(2.dp, Border, RoundedCornerShape(12.dp)).softSize().softEnter()
             .padding(12.dp)
     ) { Box(Modifier.matchParentSize().blur(8.dp).background(PanelSoft.copy(alpha = 0.30f))); Box(Modifier.padding(12.dp)) { content() } }
@@ -517,7 +517,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
     var homeHeld by remember { mutableStateOf(isDefaultHome(context)) }
     var notifAccess by remember { mutableStateOf(hasNotificationAccess(context)) }
     var lockActive by remember { mutableStateOf(isLockAdminActive(context)) }
-    var backupMessage by remember { mutableStateOf("") }; var section by remember { mutableStateOf<String?>(null) }; var gradient by remember { mutableStateOf(context.getSharedPreferences("sweet_launcher", 0).getBoolean("card_gradient", false)) }; var wallpaperMessage by remember { mutableStateOf("") }
+    var backupMessage by remember { mutableStateOf("") }; var section by remember { mutableStateOf<String?>(null) }; var wallpaperMessage by remember { mutableStateOf("") }
     val roleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { homeHeld = isDefaultHome(context) }
@@ -571,7 +571,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
         if (section == null) { listOf("Homescreen", "App drawer", "Widget", "Gesture", "Keamanan", "Backup").forEach { name -> ActionButton(name + "  ›") { section = name } } } else { ActionButton("← Kembali") { section = null }; Label(section ?: "", size = 18, bold = true) }
 if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsGroupHeader("Umum", "Default home, akses dan izin"); Label("1. Default home app", bold = true)
+                SettingsGroupHeader("Homescreen", "Umum"); Label("1. Default home app", bold = true)
                 Label("So the Home button opens SweetLauncher. Android shows its own confirmation.", color = TextDim)
                 Label(
                     if (homeHeld) "Status: SweetLauncher is your home app" else "Status: not set yet",
@@ -631,7 +631,7 @@ if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
         }
         if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsGroupHeader("Tampilan", "Wallpaper, tema, ikon, grid dan kartu blur"); ActionButton(if (gradient) "Gradasi kartu: aktif" else "Gradasi kartu: nonaktif (gelap)") { gradient = !gradient; context.getSharedPreferences("sweet_launcher", 0).edit().putBoolean("card_gradient", gradient).apply() }; Label("5. Wallpaper, Wi-Fi and Bluetooth", bold = true)
+                SettingsGroupHeader("Tampilan", "Wallpaper, tema, ikon, grid dan kartu blur");  Label("5. Wallpaper, Wi-Fi and Bluetooth", bold = true)
                 Label(
                     "Transparent window: wallpaper shows through without ever " +
                         "being read. Wi-Fi/Bluetooth are read-only indicators; " +
@@ -648,7 +648,7 @@ if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
                         "launch counts to a JSON file you choose.",
                     color = TextDim
                 )
-                if (backupMessage.isNotEmpty()) Label(backupMessage, color = Accent)
+                if (section == "Backup" && backupMessage.isNotEmpty()) Label(backupMessage, color = Accent)
                 ActionButton("Export backup JSON") {
                     exportLauncher.launch("sweet-launcher-backup.json")
                 }
@@ -719,7 +719,7 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
             Column(
                 modifier = Modifier.fillMaxSize().statusBarsPadding()
                     .padding(horizontal = spec.pagePadding, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(spec.gap),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (isOneHandMode(context)) Spacer(Modifier.weight(0.18f))
                 HyprlandBar(onOpenSetup)
@@ -836,7 +836,7 @@ private fun AppMenu(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Panel.copy(alpha = if (cardGradientEnabled()) 0.62f else 0.94f)).then(if (cardGradientEnabled()) Modifier.background(SweetGradient, alpha = 0.18f) else Modifier)
+                .background(Panel.copy(alpha = 0.94f))
                 .border(2.dp, Border, RoundedCornerShape(14.dp))
                 .clickable { }
                 .padding(horizontal = 24.dp, vertical = 16.dp),
@@ -936,7 +936,7 @@ private fun Indicator(text: String, active: Boolean, modifier: Modifier, onClick
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(Panel.copy(alpha = if (cardGradientEnabled()) 0.62f else 0.94f)).then(if (cardGradientEnabled()) Modifier.background(SweetGradient, alpha = 0.18f) else Modifier)
+            .background(Panel.copy(alpha = 0.94f))
             .border(1.dp, if (active) Border else TextDim, RoundedCornerShape(10.dp))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -1027,7 +1027,7 @@ private fun AppTile(
     val context = LocalContext.current
     Box(
         modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp))
-            .background(Panel.copy(alpha = if (cardGradientEnabled()) 0.62f else 0.94f)).then(if (cardGradientEnabled()) Modifier.background(SweetGradient, alpha = 0.18f) else Modifier)
+            .background(Panel.copy(alpha = 0.94f))
             .border(1.dp, Border, RoundedCornerShape(12.dp))
             .dragReorder(onMove).softPress(
                 { launchApp(context, store, app) },
