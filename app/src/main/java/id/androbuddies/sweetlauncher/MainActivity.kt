@@ -65,6 +65,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -472,10 +473,10 @@ private fun TiledBox(modifier: Modifier = Modifier, content: @Composable () -> U
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Panel.copy(alpha = 0.62f)).background(SweetGradient, alpha = 0.18f)
+            .background(Panel.copy(alpha = if (cardGradientEnabled()) 0.62f else 0.94f)).then(if (cardGradientEnabled()) Modifier.background(SweetGradient, alpha = 0.18f) else Modifier)
             .border(2.dp, Border, RoundedCornerShape(12.dp)).softSize().softEnter()
             .padding(12.dp)
-    ) { Box(Modifier.matchParentSize().blur(20.dp).background(SweetGradient, alpha = 0.25f)); Box(Modifier.padding(12.dp)) { content() } }
+    ) { Box(Modifier.matchParentSize().blur(8.dp).background(PanelSoft.copy(alpha = 0.30f))); Box(Modifier.padding(12.dp)) { content() } }
 }
 
 @Composable
@@ -516,7 +517,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
     var homeHeld by remember { mutableStateOf(isDefaultHome(context)) }
     var notifAccess by remember { mutableStateOf(hasNotificationAccess(context)) }
     var lockActive by remember { mutableStateOf(isLockAdminActive(context)) }
-    var backupMessage by remember { mutableStateOf("") }; var wallpaperMessage by remember { mutableStateOf("") }
+    var backupMessage by remember { mutableStateOf("") }; var section by remember { mutableStateOf<String?>(null) }; var gradient by remember { mutableStateOf(context.getSharedPreferences("sweet_launcher", 0).getBoolean("card_gradient", false)) }; var wallpaperMessage by remember { mutableStateOf("") }
     val roleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { homeHeld = isDefaultHome(context) }
@@ -559,7 +560,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
     ) {
         TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label("SweetLauncher setup", size = 22, bold = true); SettingsGroupHeader("Settings", "Umum · Tampilan · Gesture · Backup")
+                Label("SweetLauncher setup", size = 22, bold = true); SettingsGroupHeader("Settings", section ?: "Homescreen · App drawer · Widget · Gesture · Keamanan · Backup")
                 Label(
                     "Only what a launcher needs. No location, contacts, storage, " +
                         "camera or microphone access, and nothing is requested silently.",
@@ -567,7 +568,8 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
                 )
             }
         }
-        TiledBox(Modifier.fillMaxWidth()) {
+        if (section == null) { listOf("Homescreen", "App drawer", "Widget", "Gesture", "Keamanan", "Backup").forEach { name -> ActionButton(name + "  ›") { section = name } } } else { ActionButton("← Kembali") { section = null }; Label(section ?: "", size = 18, bold = true) }
+if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingsGroupHeader("Umum", "Default home, akses dan izin"); Label("1. Default home app", bold = true)
                 Label("So the Home button opens SweetLauncher. Android shows its own confirmation.", color = TextDim)
@@ -588,7 +590,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
                 }
             }
         }
-        TiledBox(Modifier.fillMaxWidth()) {
+        if (section == "App drawer") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Label("2. App list (QUERY_ALL_PACKAGES)", bold = true)
                 Label(
@@ -598,7 +600,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
                 )
             }
         }
-        TiledBox(Modifier.fillMaxWidth()) {
+        if (section == "Widget") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Label("3. Notification access (optional)", bold = true)
                 Label(
@@ -613,7 +615,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
                 }
             }
         }
-        TiledBox(Modifier.fillMaxWidth()) {
+        if (section == "Gesture") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingsGroupHeader("Gesture", "Cubit dua jari: Setup · Geser kiri/kanan: workspace · Tekan lama: mode edit"); Label("4. Gesture: double-tap to lock", bold = true)
                 Label(
@@ -627,9 +629,9 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
                 ActionButton("1) Open Accessibility settings - enable SweetLauncher lock") { openSettings(context, Settings.ACTION_ACCESSIBILITY_SETTINGS) }; ActionButton("2) Or enable device admin lock (fallback)") { enableDeviceAdmin(context) }; ActionButton("Test lock now") { lockScreen(context) }
             }
         }
-        TiledBox(Modifier.fillMaxWidth()) {
+        if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsGroupHeader("Tampilan", "Wallpaper, tema, ikon, grid dan kartu blur"); Label("5. Wallpaper, Wi-Fi and Bluetooth", bold = true)
+                SettingsGroupHeader("Tampilan", "Wallpaper, tema, ikon, grid dan kartu blur"); ActionButton(if (gradient) "Gradasi kartu: aktif" else "Gradasi kartu: nonaktif (gelap)") { gradient = !gradient; context.getSharedPreferences("sweet_launcher", 0).edit().putBoolean("card_gradient", gradient).apply() }; Label("5. Wallpaper, Wi-Fi and Bluetooth", bold = true)
                 Label(
                     "Transparent window: wallpaper shows through without ever " +
                         "being read. Wi-Fi/Bluetooth are read-only indicators; " +
@@ -638,9 +640,9 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
                 )
             }
         }
-        TiledBox(Modifier.fillMaxWidth()) {
+        if (section == "Keamanan" || section == "Backup") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PinSetupCard(); SettingsGroupHeader("Backup", "Ekspor dan impor pengaturan JSON"); Label("6. Backup / restore (JSON)", bold = true)
+                 if (section == "Keamanan") PinSetupCard(); if (section == "Backup") SettingsGroupHeader("Backup", "Ekspor dan impor pengaturan JSON"); Label("6. Backup / restore (JSON)", bold = true)
                 Label(
                     "Exports pinned favorites, hidden apps, dock, renames and " +
                         "launch counts to a JSON file you choose.",
@@ -704,31 +706,31 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pinchToSetup { EditModeState.active = false; onOpenSetup() }
-            .workspaceSwipe({ WorkspaceState.page = (WorkspaceState.page + 1).coerceAtMost(4) }, { WorkspaceState.page = (WorkspaceState.page - 1).coerceAtLeast(0) })
+            .pinchToSetup(!drawerOpen) { EditModeState.active = false; onOpenSetup() }
+            .workspaceSwipe(!drawerOpen, { WorkspaceState.page = (WorkspaceState.page + 1).coerceAtMost(4) }, { WorkspaceState.page = (WorkspaceState.page - 1).coerceAtLeast(0) })
             .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { lockScreen(context) }, onLongPress = { EditModeState.active = true })
+                detectTapGestures(onDoubleTap = { if (!drawerOpen) lockScreen(context) }, onLongPress = { if (!drawerOpen) EditModeState.active = true })
             }
-            .swipeUpDown({ drawerOpen = true }, { if (!drawerOpen) expandNotifications(context) })
+            .swipeUpDown(!drawerOpen, { drawerOpen = true }, { if (!drawerOpen) expandNotifications(context) })
     ) {
         WallpaperBackground()
         if (!drawerOpen) {
             val spec = LocalAdaptiveSpec.current; androidx.compose.runtime.LaunchedEffect(Unit) { UiPrefs.load(context) }
             Column(
                 modifier = Modifier.fillMaxSize().statusBarsPadding()
-                    .padding(horizontal = spec.pagePadding, vertical = 2.dp),
+                    .padding(horizontal = spec.pagePadding, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(spec.gap),
             ) {
                 if (isOneHandMode(context)) Spacer(Modifier.weight(0.18f))
                 HyprlandBar(onOpenSetup)
-                Spacer(Modifier.height(6.dp))
-                ResizableCard("media", Modifier.fillMaxWidth().height((150 * CardSizes.scale("media")).dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalTypingEnabled provides true) { TwoColumnCards(apps.size) }
+Spacer(Modifier.weight(0.35f))
+                ResizableCard("media", Modifier.fillMaxWidth().heightIn(min = (132 * CardSizes.scale("media")).dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalTypingEnabled provides true) { TwoColumnCards(apps.size) }
                 }
-Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Column(Modifier.weight(1f).fillMaxHeight()) { ResizableCard("widget", Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { WidgetSection() } } }
-                    Column(Modifier.weight(1f).fillMaxHeight()) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }) }
+Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.weight(1f)) { ResizableCard("widget", Modifier.fillMaxWidth()) { Box(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())) { WidgetSection() } } }
+                    Column(Modifier.weight(1f)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }) }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.weight(0.65f))
 AllAppsButton { drawerOpen = true }; if (EditModeState.active) EditModeBar(onSetup = { EditModeState.active = false; onOpenSetup() }, onDone = { EditModeState.active = false })
                 SmallDock(dockApps, renames, store, onLongPress = { menuApp = it })
                 Spacer(Modifier.height(8.dp))
@@ -769,7 +771,7 @@ private fun Workspace(
     store: LauncherStore,
     onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}
 ) {
-    ResizableCard("workspace", Modifier.fillMaxSize()) { TiledBox(Modifier.fillMaxSize()) { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    ResizableCard("workspace", Modifier.fillMaxWidth()) { TiledBox(Modifier.fillMaxWidth().heightIn(max = 340.dp)) { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val context = LocalContext.current; 
             if (apps.isEmpty()) {
                 Label(
@@ -834,7 +836,7 @@ private fun AppMenu(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Panel.copy(alpha = 0.62f)).background(SweetGradient, alpha = 0.18f)
+                .background(Panel.copy(alpha = if (cardGradientEnabled()) 0.62f else 0.94f)).then(if (cardGradientEnabled()) Modifier.background(SweetGradient, alpha = 0.18f) else Modifier)
                 .border(2.dp, Border, RoundedCornerShape(14.dp))
                 .clickable { }
                 .padding(horizontal = 24.dp, vertical = 16.dp),
@@ -934,7 +936,7 @@ private fun Indicator(text: String, active: Boolean, modifier: Modifier, onClick
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(Panel.copy(alpha = 0.62f)).background(SweetGradient, alpha = 0.18f)
+            .background(Panel.copy(alpha = if (cardGradientEnabled()) 0.62f else 0.94f)).then(if (cardGradientEnabled()) Modifier.background(SweetGradient, alpha = 0.18f) else Modifier)
             .border(1.dp, if (active) Border else TextDim, RoundedCornerShape(10.dp))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -1025,7 +1027,7 @@ private fun AppTile(
     val context = LocalContext.current
     Box(
         modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp))
-            .background(Panel.copy(alpha = 0.62f)).background(SweetGradient, alpha = 0.18f)
+            .background(Panel.copy(alpha = if (cardGradientEnabled()) 0.62f else 0.94f)).then(if (cardGradientEnabled()) Modifier.background(SweetGradient, alpha = 0.18f) else Modifier)
             .border(1.dp, Border, RoundedCornerShape(12.dp))
             .dragReorder(onMove).softPress(
                 { launchApp(context, store, app) },
@@ -1156,8 +1158,7 @@ private fun AppDrawer(
             )
         }
         DrawerExtras(query); 
-        Box(Modifier.weight(1f)) { LazyColumn(state = listState,
-            modifier = Modifier.fillMaxSize(),
+        Box(Modifier.weight(1f)) { LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = 28.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (frequent.isNotEmpty()) {
