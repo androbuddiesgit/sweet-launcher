@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         applyImmersive(this)
-        window.decorView.setOnSystemUiVisibilityChangeListener { window.decorView.postDelayed({ applyImmersive(this@MainActivity) }, 120) }; setContent { SweetLauncherApp() }
+        window.decorView.setOnSystemUiVisibilityChangeListener { window.decorView.postDelayed({ applyImmersive(this@MainActivity) }, 120) }; initTheme(this@MainActivity); setContent { SweetLauncherApp() }
     }
 
     override fun onResume() { super.onResume(); applyImmersive(this) }; override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -216,7 +216,7 @@ object IconCache {
         cache.get(app.packageName)?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching {
-                val drawable = context.packageManager.getActivityIcon(
+                val drawable = loadIconPackDrawable(context, app) ?: context.packageManager.getActivityIcon(
                     ComponentName(app.packageName, app.className)
                 )
                 drawable.toImageBitmap(96).also { cache.put(app.packageName, it) }
@@ -249,7 +249,7 @@ class LauncherStore(private val prefs: SharedPreferences) {
     val hidden: List<String> get() = list("hidden")
     val dock: List<String> get() = list("dock")
 
-    fun togglePinned(pkg: String) =
+    fun moveApp(pkg: String, dir: Int) { fun move(list: List<String>): List<String> { val i = list.indexOf(pkg); if (i < 0) return list; val j = (i + dir).coerceIn(0, list.lastIndex); if (i == j) return list; val m = list.toMutableList(); val item = m.removeAt(i); m.add(j, item); return m }; putList("pinned", move(pinned)); putList("dock", move(dock)) }; fun togglePinned(pkg: String) =
         putList("pinned", if (pkg in pinned) pinned - pkg else pinned + pkg)
 
     fun toggleHidden(pkg: String) =
@@ -449,8 +449,8 @@ private fun bluetoothOn(context: Context): Boolean =
 
 private val Panel = Color(0xCC11111B)
 private val PanelSoft = Color(0x991E1E2E)
-private val Border = Color(0xFF89B4FA)
-private val Accent = Color(0xFFCBA6F7)
+private val Border: Color get() = ThemeState.border
+private val Accent: Color get() = ThemeState.accent
 private val TextMain = Color(0xFFCDD6F4)
 private val TextDim = Color(0xFFA6ADC8)
 private val Good = Color(0xFFA6E3A1)
@@ -541,8 +541,8 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .padding(16.dp)
+            .statusBarsPadding().padding(top = 30.dp)
+            .padding(horizontal = 24.dp, vertical = 16.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -644,7 +644,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
                 }
             }
         }
-        TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("7. Wallpaper", bold = true); Label("Default is the built-in SweetLauncher forest sunlight wallpaper, drawn in code - it is the background when no system wallpaper is set. You can switch to your system wallpaper, or pick any image from your gallery.", color = TextDim); if (wallpaperMessage.isNotEmpty()) Label(wallpaperMessage, color = Accent); ActionButton("Use default forest wallpaper") { setWallpaperMode(context, "forest"); wallpaperMessage = "Default forest wallpaper set." }; ActionButton("Use system wallpaper") { setWallpaperMode(context, "system"); wallpaperMessage = "System wallpaper will show through." }; ActionButton("Choose wallpaper from gallery") { galleryLauncher.launch(arrayOf("image/*")) } } }; ActionButton("Continue to SweetLauncher") { onDone() }
+        TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("7. Wallpaper", bold = true); Label("Default is the built-in SweetLauncher forest sunlight wallpaper, drawn in code - it is the background when no system wallpaper is set. You can switch to your system wallpaper, or pick any image from your gallery.", color = TextDim); if (wallpaperMessage.isNotEmpty()) Label(wallpaperMessage, color = Accent); ActionButton("Use default forest wallpaper") { setWallpaperMode(context, "forest"); wallpaperMessage = "Default forest wallpaper set." }; ActionButton("Use system wallpaper") { setWallpaperMode(context, "system"); wallpaperMessage = "System wallpaper will show through." }; ActionButton("Choose wallpaper from gallery") { galleryLauncher.launch(arrayOf("image/*")) } } }; TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("8. Look and layout", bold = true); Label("Theme colors, icon pack and shape, grid size, dock labels, and one-hand mode. Drag after long-press to reorder dock/favorites; long-press an app to add it to a folder.", color = TextDim); ActionButton("Cycle theme colors") { wallpaperMessage = cycleTheme(context) }; ActionButton("Theme colors from gallery wallpaper") { wallpaperMessage = themeFromWallpaper(context) }; ActionButton("Cycle icon shape") { wallpaperMessage = cycleIconShape(context) }; ActionButton("Cycle icon pack") { wallpaperMessage = cycleIconPack(context) }; ActionButton("Cycle workspace grid size") { wallpaperMessage = cycleGridColumns(context) }; ActionButton("Toggle dock labels") { wallpaperMessage = toggleDockLabels(context) }; ActionButton("Toggle one-hand mode") { wallpaperMessage = toggleOneHandMode(context) } } }; ActionButton("Continue to SweetLauncher") { onDone() }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -678,8 +678,8 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
     var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var revision by remember { mutableStateOf(0) }
     val renames = remember(revision) { store.renames }
-    val pinnedApps = remember(apps, revision) {
-        store.pinned.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+    val workspacePage = WorkspaceState.page; val pinnedApps = remember(apps, revision, workspacePage) {
+        store.pinned.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }.chunked(8).getOrElse(workspacePage - 1) { emptyList() }
     }
     val dockApps = remember(apps, revision) {
         val chosen = store.dock.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
@@ -708,13 +708,13 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(14.dp),
+                    .statusBarsPadding().padding(top = 30.dp)
+                    .padding(horizontal = 22.dp, vertical = 14.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                StatusBar(onOpenSetup)
-                ClockWidget()
-                MediaWidget()
+                Spacer(Modifier.height(6.dp)); if (isOneHandMode(context)) Spacer(Modifier.weight(0.35f)); HyprlandBar(onOpenSetup)
+                // Clock/date live in the Hyprland bar center.
+                TwoColumnCards(apps.size); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Column(Modifier.weight(1f)) { WidgetSection() }; Column(Modifier.weight(1f)) { FolderSection(apps, renames, store, onLongPress = { menuApp = it }) } }
                 Workspace(
                     apps = pinnedApps,
                     renames = renames,
@@ -722,10 +722,10 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
                     onLongPress = { menuApp = it }
                 )
                 Spacer(Modifier.weight(1f))
-                ActionButton("^  All apps  (swipe up)   |   swipe down: notifications   |   double-tap: lock") {
+                AllAppsButton { drawerOpen = true }; if (false) ActionButton("All apps") {
                     drawerOpen = true
                 }
-                Dock(dockApps, renames, store, onLongPress = { menuApp = it })
+                SmallDock(dockApps, renames, store, onLongPress = { menuApp = it })
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -762,11 +762,11 @@ private fun Workspace(
     apps: List<AppEntry>,
     renames: Map<String, String>,
     store: LauncherStore,
-    onLongPress: (AppEntry) -> Unit
+    onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}
 ) {
     TiledBox(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Label("workspace / favorites", color = Accent, bold = true)
+            val context = LocalContext.current; Label("workspace / favorites", color = Accent, bold = true)
             if (apps.isEmpty()) {
                 Label(
                     "Empty for now. Long-press any app in the drawer and pin it " +
@@ -774,12 +774,12 @@ private fun Workspace(
                     color = TextDim
                 )
             } else {
-                apps.chunked(4).forEach { rowApps ->
+                apps.chunked(gridColumns(context)).forEach { rowApps ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowApps.forEach { app ->
-                            AppTile(app, renames, store, Modifier.weight(1f), onLongPress)
+                            AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = dockLabelsVisible(LocalContext.current), onMove = { dir -> store.moveApp(app.packageName, dir) })
                         }
-                        repeat(4 - rowApps.size) { Spacer(Modifier.weight(1f)) }
+                        repeat((gridColumns(context) - rowApps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -792,14 +792,14 @@ private fun Dock(
     apps: List<AppEntry>,
     renames: Map<String, String>,
     store: LauncherStore,
-    onLongPress: (AppEntry) -> Unit
+    onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}
 ) {
     TiledBox(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Label("dock (long-press an app anywhere to change it)", color = TextDim, size = 11)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 apps.take(4).forEach { app ->
-                    AppTile(app, renames, store, Modifier.weight(1f), onLongPress)
+                    AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = dockLabelsVisible(LocalContext.current), onMove = { dir -> store.moveApp(app.packageName, dir) })
                 }
                 repeat((4 - apps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
             }
@@ -833,7 +833,7 @@ private fun AppMenu(
                 .background(Panel)
                 .border(2.dp, Border, RoundedCornerShape(14.dp))
                 .clickable { }
-                .padding(16.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -882,7 +882,7 @@ private fun AppMenu(
                 onChanged()
                 onClose()
             }
-            ActionButton("App info") {
+            ActionButton("Add to folder") { addToFolder(context, app.packageName); onChanged(); onClose() }; ActionButton("Remove from folders") { removeFromFolders(context, app.packageName); onChanged(); onClose() }; ActionButton("Move left (dock/favorites)") { store.moveApp(app.packageName, -1); onChanged() }; ActionButton("Move right (dock/favorites)") { store.moveApp(app.packageName, 1); onChanged() }; ActionButton("App info") {
                 openAppInfo(context, app)
                 onClose()
             }
@@ -1015,7 +1015,7 @@ private fun AppTile(
     renames: Map<String, String>,
     store: LauncherStore,
     modifier: Modifier,
-    onLongPress: (AppEntry) -> Unit
+    onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
     Box(
@@ -1023,7 +1023,7 @@ private fun AppTile(
             .clip(RoundedCornerShape(12.dp))
             .background(Panel)
             .border(1.dp, Border, RoundedCornerShape(12.dp))
-            .softPress(
+            .dragReorder(onMove).softPress(
                 { launchApp(context, store, app) },
                 { onLongPress(app) }
             )
@@ -1033,7 +1033,7 @@ private fun AppTile(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             AppIcon(app, 44)
             Spacer(Modifier.height(6.dp))
-            Label(renames[app.packageName] ?: app.label, size = 11)
+            if (showLabel) Label(renames[app.packageName] ?: app.label, size = 11)
         }
     }
 }
@@ -1048,7 +1048,7 @@ private fun AppIcon(app: AppEntry, sizeDp: Int) {
     Box(modifier = Modifier.size(sizeDp.dp)) {
         val bitmap = icon
         if (bitmap != null) {
-            Image(bitmap = bitmap, contentDescription = app.label, modifier = Modifier.size(sizeDp.dp))
+            Image(bitmap = bitmap, contentDescription = app.label, modifier = Modifier.size(sizeDp.dp).clip(iconShape(context)))
         } else {
             Box(
                 modifier = Modifier
@@ -1079,7 +1079,7 @@ private fun AppDrawer(
     store: LauncherStore,
     revision: Int,
     onClose: () -> Unit,
-    onLongPress: (AppEntry) -> Unit
+    onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
     var showHidden by remember { mutableStateOf(false) }
@@ -1119,8 +1119,8 @@ private fun AppDrawer(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xE611111B))
-            .statusBarsPadding()
-            .padding(14.dp),
+            .statusBarsPadding().padding(top = 30.dp)
+            .padding(horizontal = 22.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
@@ -1154,7 +1154,7 @@ private fun AppDrawer(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        Label("Long-press an app: pin, hide, rename, dock, info.", color = TextDim, size = 11)
+        DrawerExtras(query); Label("Long-press an app: pin, hide, rename, dock, folder, info. Drag after long-press to reorder.", color = TextDim, size = 11)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1204,7 +1204,7 @@ private fun AppRow(
     renames: Map<String, String>,
     store: LauncherStore,
     launchCount: Int,
-    onLongPress: (AppEntry) -> Unit
+    onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
     Row(
@@ -1212,7 +1212,7 @@ private fun AppRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(PanelSoft)
-            .softPress(
+            .dragReorder(onMove).softPress(
                 { launchApp(context, store, app) },
                 { onLongPress(app) }
             )
