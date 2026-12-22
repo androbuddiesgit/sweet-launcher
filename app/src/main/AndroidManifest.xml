@@ -2,10 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Needed so the app drawer can list every launchable app. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
-    <!-- Read-only network state for the status indicators. No location/contacts. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
@@ -39,8 +37,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Optional: media sessions + notification badges. The user grants
-             this manually in notification-access settings. -->
         <service
             android:name=".MediaNotificationListener"
             android:exported="true"
@@ -51,12 +47,28 @@
             </intent-filter>
         </service>
 
-        <!-- Optional: force-lock only, for double-tap-to-lock. -->
+        <!-- Preferred double-tap lock: accessibility global lock action.
+             Keeps fingerprint/face unlock working, unlike device admin. -->
+        <service
+            android:name=".LockAccessibilityService"
+            android:description="@string/accessibility_description"
+            android:exported="true"
+            android:label="SweetLauncher lock"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service" />
+        </service>
+
+        <!-- Fallback double-tap lock: force-lock only. -->
         <receiver
             android:name=".LockAdminReceiver"
             android:description="@string/device_admin_description"
             android:exported="true"
-            android:label="SweetLauncher lock"
+            android:label="SweetLauncher lock (device admin)"
             android:permission="android.permission.BIND_DEVICE_ADMIN">
             <meta-data
                 android:name="android.app.device_admin"
