@@ -1121,7 +1121,7 @@ private fun AppDrawer(
             val first = display(it).firstOrNull()?.uppercaseChar() ?: '#'
             if (first.isLetter()) first else '#'
         }.toSortedMap()
-    }; val listState = rememberLazyListState(); val scope = rememberCoroutineScope(); var selectedLetter by remember { mutableStateOf<String?>(null) }
+    }; val context = LocalContext.current; val listState = rememberLazyListState(); val scope = rememberCoroutineScope(); var selectedLetter by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1189,7 +1189,7 @@ private fun AppDrawer(
                 }
             }
             item { Spacer(Modifier.height(32.dp)) }
-        }; if (query.isBlank()) LetterRail(letters = sections.keys.toList(), selected = selectedLetter, onSelect = { letter -> selectedLetter = letter; val idx = (if (frequent.isNotEmpty()) 1 + frequent.size else 0) + sections.entries.takeWhile { it.key < letter }.sumOf { 1 + it.value.size }; scope.launch { listState.animateScrollToItem(idx) } }, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) } } }
+        }; if (query.isBlank()) LetterRail(letters = sections.keys.map { it.toString() }, selected = selectedLetter, onSelect = { letter -> selectedLetter = letter; val idx = (if (frequent.isNotEmpty()) 1 + frequent.size else 0) + sections.entries.takeWhile { it.key.toString() < letter }.sumOf { 1 + it.value.size }; scope.launch { listState.animateScrollToItem(idx) } }, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) } } }
 
 @Composable
 private fun SmallButton(text: String, onClick: () -> Unit) {
