@@ -109,7 +109,7 @@ fun HyprlandBar(onOpenSetup: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BarBg)
             .border(1.dp, ThemeState.border, RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -312,7 +312,7 @@ fun SmallDock(
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(BarBg)
             .border(1.dp, ThemeState.border, RoundedCornerShape(18.dp))
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         dockApps.take(5).forEach { app ->
@@ -331,12 +331,12 @@ private fun DockIcon(
 ) {
     val context = LocalContext.current
     val spec = LocalAdaptiveSpec.current
-    val iconSize = spec.dockIconSize.value.toInt()
+    val iconSize = minOf(spec.dockIconSize.value.toInt(), 40)
     val badges = MediaNotificationListener.badges.value
-    val showLabel = context.getSharedPreferences("sweet_launcher", 0).getBoolean("dock_labels", true)
+    val showLabel = true
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            modifier = Modifier.size(spec.dockIconSize).softPress(
+            modifier = Modifier.size(iconSize.dp).softPress(
                 onClick = {
                     val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
                     if (intent != null) { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); runCatching { context.startActivity(intent) } }
@@ -344,7 +344,7 @@ private fun DockIcon(
                 onLongClick = { onLongPress(app) },
             ),
         ) {
-            AppIcon(app, iconSize)
+            Box { AppIcon(app, iconSize); LockBadge(app, Modifier.align(Alignment.TopStart)) }
             if (false) {
                 Spacer(Modifier.size(spec.dockIconSize))
             } else {
