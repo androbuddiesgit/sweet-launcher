@@ -31,7 +31,7 @@ import kotlin.math.abs
 
 object EditModeState { var active by mutableStateOf(false) }
 
-val SweetGradient = Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF9333EA), Color(0xFFEC4899), Color(0xFFF97316)))
+@Composable fun cardGradientEnabled(): Boolean = LocalContext.current.getSharedPreferences("sweet_launcher", 0).getBoolean("card_gradient", false)val SweetGradient = Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF9333EA), Color(0xFFEC4899), Color(0xFFF97316)))
 
 @Composable
 fun Text(text: String, color: Color = Color.White, fontSize: TextUnit = 14.sp, fontWeight: FontWeight? = null, modifier: Modifier = Modifier) { BasicText(text, modifier = modifier, style = TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight)) }
@@ -39,13 +39,13 @@ fun Text(text: String, color: Color = Color.White, fontSize: TextUnit = 14.sp, f
 @Composable
 fun BlurCard(modifier: Modifier = Modifier, corner: Int = 24, content: @Composable BoxScope.() -> Unit) {
     Box(modifier.clip(RoundedCornerShape(corner.dp)).border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(corner.dp))) {
-        Box(Modifier.matchParentSize().blur(24.dp).background(SweetGradient, alpha = 0.55f))
-        Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.14f)))
+        Box(Modifier.matchParentSize().blur(8.dp).background(Color(0xE611111B)))
+        Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.05f)))
         content()
     }
 }
 
-fun Modifier.pinchToSetup(onPinch: () -> Unit): Modifier = pointerInput(Unit) {
+fun Modifier.pinchToSetup(enabled: Boolean = true, onPinch: () -> Unit): Modifier = if (!enabled) this else pointerInput(Unit) {
     awaitPointerEventScope {
         var initial = 0f; var fired = false
         while (true) {
@@ -104,7 +104,7 @@ fun EditModeBar(onSetup: () -> Unit, onDone: () -> Unit, modifier: Modifier = Mo
     }
 }
 
-fun Modifier.swipeUpDown(onSwipeUp: () -> Unit, onSwipeDown: () -> Unit): Modifier = pointerInput(Unit) {
+fun Modifier.swipeUpDown(enabled: Boolean = true, onSwipeUp: () -> Unit, onSwipeDown: () -> Unit): Modifier = if (!enabled) this else pointerInput(Unit) {
     awaitPointerEventScope {
         var startY = 0f; var startX = 0f; var tracking = false; var fired = false
         while (true) {
