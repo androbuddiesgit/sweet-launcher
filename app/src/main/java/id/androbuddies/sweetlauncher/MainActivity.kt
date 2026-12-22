@@ -1,10 +1,13 @@
 package id.androbuddies.sweetlauncher
 
+import android.app.admin.DeviceAdminReceiver
+import android.app.admin.DevicePolicyManager
 import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -42,6 +45,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,12 +55,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -95,28 +101,31 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * SweetLauncher - a Hyprland-flavoured Android home screen.
+ * SweetLauncher - Hyprland-flavoured Android home screen.
  *
- * Permission model (kept deliberately small):
- *  - QUERY_ALL_PACKAGES (manifest, install-time): lets the drawer list apps.
- *  - HOME role: requested at runtime so the system offers this as default home.
- *  - Notification access (optional, granted manually in system settings):
- *    lets [MediaNotificationListener] read active media sessions for the
- *    now-playing widget. Nothing else is read from notifications.
- *  - Wallpaper: the window is transparent with FLAG_SHOW_WALLPAPER, so the
- *    system wallpaper shows through. The app never reads the wallpaper and
- *    needs no wallpaper/storage permission.
- *  - Wi-Fi / Bluetooth: read-only indicators. Tapping one opens the matching
- *    system settings screen; there is no fake in-app toggle.
- *  - No location, contacts, storage, camera or microphone permission.
+ * Features: frequency-ranked drawer, pinned favorites / workspace,
+ * hide + rename apps, replaceable dock, swipe-down notifications,
+ * double-tap lock, JSON backup/restore, notification badges.
+ *
+ * Permissions (small, explained on the setup screen):
+ * QUERY_ALL_PACKAGES for the drawer, HOME role, optional notification
+ * access for media + badges, optional device-admin force-lock for
+ * double-tap lock. Wallpaper shows through a transparent window and is
+ * never read. Wi-Fi/Bluetooth are read-only indicators opening settings.
+ * No location, contacts, storage, camera or microphone.
+ *
+ * Performance: apps are queried once, icons are lazily cached in memory,
+ * clock/status tick only while the home screen is visible, no blur,
+ * every animation is <= 300 ms, release builds use R8.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Show the system wallpaper through our transparent window.
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         hideSystemBars()
         setContent { SweetLauncherApp() }
@@ -137,14 +146,17 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Force-lock only; see res/xml/device_admin.xml. */
+class LockAdminReceiver : DeviceAdminReceiver()
+
 data class AppEntry(val label: String, val packageName: String, val className: String)
 
 data class MediaInfo(val title: String, val artist: String, val playing: Boolean)
 
 /**
- * Optional media-session bridge. Only active after the user grants
- * notification access in system settings; used solely to show/control
- * the current media session.
+ * Optional notification listener: active media session for the widget and
+ * per-package notification counts for badges. Notification contents are
+ * never read or stored.
  */
 class MediaNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() = refresh()
@@ -153,16 +165,23 @@ class MediaNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         controller = null
         _media.value = null
+        _badges.value = emptyMap()
     }
 
     private fun refresh() {
+        runCatching {
+            _badges.value = activeNotifications
+                .groupingBy { it.packageName }
+                .eachCount()
+        }
         runCatching {
             val manager = getSystemService(MediaSessionManager::class.java) ?: return
             val sessions = manager.getActiveSessions(
                 ComponentName(this, MediaNotificationListener::class.java)
             )
-            val active = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-                ?: sessions.firstOrNull()
+            val active = sessions.firstOrNull {
+                it.playbackState?.state == PlaybackState.STATE_PLAYING
+            } ?: sessions.firstOrNull()
             controller = active
             val meta = active?.metadata
             _media.value = if (active == null || meta == null) null else MediaInfo(
@@ -176,6 +195,8 @@ class MediaNotificationListener : NotificationListenerService() {
     companion object {
         private val _media = MutableStateFlow<MediaInfo?>(null)
         val media: StateFlow<MediaInfo?> = _media
+        private val _badges = MutableStateFlow<Map<String, Int>>(emptyMap())
+        val badges: StateFlow<Map<String, Int>> = _badges
         @Volatile private var controller: MediaController? = null
         fun playPause() {
             val c = controller ?: return
@@ -213,14 +234,100 @@ private fun Drawable.toImageBitmap(sizePx: Int): ImageBitmap {
 }
 
 // ---------------------------------------------------------------------------
+// Persistent launcher state + JSON backup/restore
+// ---------------------------------------------------------------------------
+
+class LauncherStore(private val prefs: SharedPreferences) {
+    private fun list(key: String): List<String> =
+        prefs.getString(key, "")?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+
+    private fun putList(key: String, value: List<String>) {
+        prefs.edit().putString(key, value.distinct().joinToString("\n")).apply()
+    }
+
+    val pinned: List<String> get() = list("pinned")
+    val hidden: List<String> get() = list("hidden")
+    val dock: List<String> get() = list("dock")
+
+    fun togglePinned(pkg: String) =
+        putList("pinned", if (pkg in pinned) pinned - pkg else pinned + pkg)
+
+    fun toggleHidden(pkg: String) =
+        putList("hidden", if (pkg in hidden) hidden - pkg else hidden + pkg)
+
+    /** Add to dock (max 4); when full, the oldest slot is replaced. */
+    fun addToDock(pkg: String) {
+        val current = dock.filter { it != pkg }
+        putList("dock", (current + pkg).takeLast(4))
+    }
+
+    fun removeFromDock(pkg: String) = putList("dock", dock - pkg)
+
+    private fun jsonObject(key: String): JSONObject =
+        runCatching { JSONObject(prefs.getString(key, "{}") ?: "{}") }.getOrDefault(JSONObject())
+
+    val counts: Map<String, Int>
+        get() {
+            val obj = jsonObject("counts")
+            return obj.keys().asSequence().associateWith { obj.optInt(it, 0) }
+        }
+
+    fun recordLaunch(pkg: String) {
+        val obj = jsonObject("counts")
+        obj.put(pkg, obj.optInt(pkg, 0) + 1)
+        prefs.edit().putString("counts", obj.toString()).apply()
+    }
+
+    val renames: Map<String, String>
+        get() {
+            val obj = jsonObject("renames")
+            return obj.keys().asSequence().associateWith { obj.optString(it) }
+                .filterValues { it.isNotBlank() }
+        }
+
+    fun rename(pkg: String, name: String) {
+        val obj = jsonObject("renames")
+        if (name.isBlank()) obj.remove(pkg) else obj.put(pkg, name.trim())
+        prefs.edit().putString("renames", obj.toString()).apply()
+    }
+
+    fun exportJson(): String = JSONObject().apply {
+        put("app", "SweetLauncher")
+        put("version", 1)
+        put("pinned", JSONArray(pinned))
+        put("hidden", JSONArray(hidden))
+        put("dock", JSONArray(dock))
+        put("counts", jsonObject("counts"))
+        put("renames", jsonObject("renames"))
+    }.toString(2)
+
+    fun importJson(text: String): Boolean = runCatching {
+        val root = JSONObject(text)
+        fun array(key: String): List<String> {
+            val arr = root.optJSONArray(key) ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+        }
+        putList("pinned", array("pinned"))
+        putList("hidden", array("hidden"))
+        putList("dock", array("dock").take(4))
+        prefs.edit()
+            .putString("counts", (root.optJSONObject("counts") ?: JSONObject()).toString())
+            .putString("renames", (root.optJSONObject("renames") ?: JSONObject()).toString())
+            .apply()
+        true
+    }.getOrDefault(false)
+}
+
+
+// ---------------------------------------------------------------------------
 // System helpers
 // ---------------------------------------------------------------------------
 
+/** Apps are queried exactly once per activity creation. */
 private suspend fun loadApps(context: Context): List<AppEntry> = withContext(Dispatchers.IO) {
     val pm = context.packageManager
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-    val flags = PackageManager.MATCH_ALL
-    pm.queryIntentActivities(intent, flags)
+    pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
         .asSequence()
         .filter { it.activityInfo.packageName != context.packageName }
         .map {
@@ -235,7 +342,8 @@ private suspend fun loadApps(context: Context): List<AppEntry> = withContext(Dis
         .toList()
 }
 
-private fun launchApp(context: Context, app: AppEntry) {
+private fun launchApp(context: Context, store: LauncherStore, app: AppEntry) {
+    store.recordLaunch(app.packageName)
     val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
         ?: Intent(Intent.ACTION_MAIN).apply {
             component = ComponentName(app.packageName, app.className)
@@ -254,9 +362,7 @@ private fun openAppInfo(context: Context, app: AppEntry) {
 }
 
 private fun openSettings(context: Context, action: String) {
-    runCatching {
-        context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+    runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 private fun isDefaultHome(context: Context): Boolean {
@@ -275,7 +381,46 @@ private fun hasNotificationAccess(context: Context): Boolean {
     val enabled = Settings.Secure.getString(
         context.contentResolver, "enabled_notification_listeners"
     ) ?: return false
-    return enabled.split(':').any { ComponentName.unflattenFromString(it)?.packageName == context.packageName }
+    return enabled.split(':').any {
+        ComponentName.unflattenFromString(it)?.packageName == context.packageName
+    }
+}
+
+private fun lockComponent(context: Context) =
+    ComponentName(context, LockAdminReceiver::class.java)
+
+private fun isLockAdminActive(context: Context): Boolean {
+    val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return false
+    return dpm.isAdminActive(lockComponent(context))
+}
+
+/** Double-tap lock: only locks if the user enabled device admin; otherwise
+ *  opens the system enable-admin screen instead of pretending. */
+private fun lockScreen(context: Context) {
+    val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return
+    if (dpm.isAdminActive(lockComponent(context))) {
+        runCatching { dpm.lockNow() }
+    } else {
+        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, lockComponent(context))
+            putExtra(
+                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "Allows SweetLauncher to lock the screen on double-tap. Force-lock only."
+            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+}
+
+/** Swipe-down gesture: expand the notification shade (best effort). */
+private fun expandNotifications(context: Context) {
+    runCatching {
+        val statusBar = context.getSystemService("statusbar") ?: return
+        val method = statusBar.javaClass.getMethod("expandNotificationsPanel")
+        method.isAccessible = true
+        method.invoke(statusBar)
+    }
 }
 
 private fun batteryPercent(context: Context): Int {
@@ -299,7 +444,7 @@ private fun bluetoothOn(context: Context): Boolean =
     Settings.Global.getInt(context.contentResolver, "bluetooth_on", 0) == 1
 
 // ---------------------------------------------------------------------------
-// Theme (Hyprland-style tiling: dark translucent panels, bright borders)
+// Theme (Hyprland-style tiling, no blur)
 // ---------------------------------------------------------------------------
 
 private val Panel = Color(0xCC11111B)
@@ -351,22 +496,44 @@ private fun ActionButton(text: String, onClick: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------
-// First-run setup: explains every permission before anything is requested
+// First-run setup + backup/restore
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun SetupScreen(onDone: () -> Unit) {
+private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
     val context = LocalContext.current
     var homeHeld by remember { mutableStateOf(isDefaultHome(context)) }
     var notifAccess by remember { mutableStateOf(hasNotificationAccess(context)) }
+    var lockActive by remember { mutableStateOf(isLockAdminActive(context)) }
+    var backupMessage by remember { mutableStateOf("") }
     val roleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { homeHeld = isDefaultHome(context) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        backupMessage = if (uri == null) "Backup cancelled." else runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(store.exportJson().toByteArray(Charsets.UTF_8))
+            }
+            "Backup saved."
+        }.getOrDefault("Backup failed.")
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        backupMessage = if (uri == null) "Restore cancelled." else runCatching {
+            val text = context.contentResolver.openInputStream(uri)
+                ?.bufferedReader()?.use { it.readText() } ?: ""
+            if (store.importJson(text)) "Backup restored." else "That file is not a SweetLauncher backup."
+        }.getOrDefault("Restore failed.")
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
             homeHeld = isDefaultHome(context)
             notifAccess = hasNotificationAccess(context)
+            lockActive = isLockAdminActive(context)
             delay(1500)
         }
     }
@@ -383,9 +550,8 @@ private fun SetupScreen(onDone: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label("SweetLauncher setup", size = 22, bold = true)
                 Label(
-                    "SweetLauncher only asks for what a launcher needs. " +
-                        "Nothing is requested silently, and there is no location, " +
-                        "contacts, storage, camera or microphone access.",
+                    "Only what a launcher needs. No location, contacts, storage, " +
+                        "camera or microphone access, and nothing is requested silently.",
                     color = TextDim
                 )
             }
@@ -393,13 +559,11 @@ private fun SetupScreen(onDone: () -> Unit) {
         TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Label("1. Default home app", bold = true)
+                Label("So the Home button opens SweetLauncher. Android shows its own confirmation.", color = TextDim)
                 Label(
-                    "So the Home button opens SweetLauncher. Android shows its " +
-                        "own confirmation dialog; you can change this anytime in settings.",
-                    color = TextDim
+                    if (homeHeld) "Status: SweetLauncher is your home app" else "Status: not set yet",
+                    color = if (homeHeld) Good else Bad
                 )
-                Label(if (homeHeld) "Status: SweetLauncher is your home app" else "Status: not set yet",
-                    color = if (homeHeld) Good else Bad)
                 ActionButton("Set as default home") {
                     val roles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
                         context.getSystemService(RoleManager::class.java) else null
@@ -417,9 +581,8 @@ private fun SetupScreen(onDone: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Label("2. App list (QUERY_ALL_PACKAGES)", bold = true)
                 Label(
-                    "Declared in the manifest so the drawer can list every " +
-                        "launchable app. It is granted at install time, shows no " +
-                        "prompt, and no app data is collected or sent anywhere.",
+                    "Declared in the manifest so the drawer can list launchable apps. " +
+                        "Granted at install time, no prompt, no data leaves the device.",
                     color = TextDim
                 )
             }
@@ -428,10 +591,8 @@ private fun SetupScreen(onDone: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Label("3. Notification access (optional)", bold = true)
                 Label(
-                    "Only used to read the active media session for the " +
-                        "now-playing widget (title, artist, play/pause). " +
-                        "Notification contents are not read or stored. " +
-                        "Skip this if you do not want the media widget.",
+                    "For the now-playing media widget and notification badges " +
+                        "(counts per app only; contents are never read or stored).",
                     color = TextDim
                 )
                 Label(if (notifAccess) "Status: granted" else "Status: not granted",
@@ -443,15 +604,44 @@ private fun SetupScreen(onDone: () -> Unit) {
         }
         TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label("4. Wallpaper, Wi-Fi and Bluetooth", bold = true)
+                Label("4. Double-tap lock (optional)", bold = true)
                 Label(
-                    "The window is transparent, so your system wallpaper shows " +
-                        "through without the app ever reading it - no wallpaper " +
-                        "permission needed. Wi-Fi/Bluetooth are read-only " +
-                        "indicators; tapping one opens system settings instead " +
-                        "of pretending to toggle it here.",
+                    "Uses device admin with the force-lock policy only - no wipe, " +
+                        "no password policies. Swipe down opens notifications, " +
+                        "swipe up opens the app drawer.",
                     color = TextDim
                 )
+                Label(if (lockActive) "Status: enabled" else "Status: not enabled",
+                    color = if (lockActive) Good else Bad)
+                ActionButton("Enable double-tap lock") { lockScreen(context) }
+            }
+        }
+        TiledBox(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Label("5. Wallpaper, Wi-Fi and Bluetooth", bold = true)
+                Label(
+                    "Transparent window: wallpaper shows through without ever " +
+                        "being read. Wi-Fi/Bluetooth are read-only indicators; " +
+                        "tapping opens system settings, no fake toggles.",
+                    color = TextDim
+                )
+            }
+        }
+        TiledBox(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Label("6. Backup / restore (JSON)", bold = true)
+                Label(
+                    "Exports pinned favorites, hidden apps, dock, renames and " +
+                        "launch counts to a JSON file you choose.",
+                    color = TextDim
+                )
+                if (backupMessage.isNotEmpty()) Label(backupMessage, color = Accent)
+                ActionButton("Export backup JSON") {
+                    exportLauncher.launch("sweet-launcher-backup.json")
+                }
+                ActionButton("Restore backup JSON") {
+                    importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
             }
         }
         ActionButton("Continue to SweetLauncher") { onDone() }
@@ -459,71 +649,244 @@ private fun SetupScreen(onDone: () -> Unit) {
     }
 }
 
+
 // ---------------------------------------------------------------------------
-// Home screen
+// Home screen: workspace (your pinned apps), dock, gestures
 // ---------------------------------------------------------------------------
 
 @Composable
 fun SweetLauncherApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("sweet_launcher", Context.MODE_PRIVATE) }
+    val store = remember { LauncherStore(prefs) }
     var setupDone by remember { mutableStateOf(prefs.getBoolean("setup_done", false)) }
     if (!setupDone) {
-        SetupScreen(onDone = {
+        SetupScreen(store, onDone = {
             prefs.edit().putBoolean("setup_done", true).apply()
             setupDone = true
         })
     } else {
-        HomeScreen(onOpenSetup = { setupDone = false })
+        HomeScreen(store, onOpenSetup = { setupDone = false })
     }
 }
 
 @Composable
-private fun HomeScreen(onOpenSetup: () -> Unit) {
+private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
     val context = LocalContext.current
-    val apps by produceState(initialValue = emptyList<AppEntry>()) {
-        value = loadApps(context)
-    }
+    val apps by produceState(initialValue = emptyList<AppEntry>()) { value = loadApps(context) }
     var drawerOpen by remember { mutableStateOf(false) }
-    BackHandler(enabled = drawerOpen) { drawerOpen = false }
+    var menuApp by remember { mutableStateOf<AppEntry?>(null) }
+    var revision by remember { mutableStateOf(0) }
+    val renames = remember(revision) { store.renames }
+    val pinnedApps = remember(apps, revision) {
+        store.pinned.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+    }
+    val dockApps = remember(apps, revision) {
+        val chosen = store.dock.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+        if (chosen.isNotEmpty()) chosen else apps.take(4)
+    }
+    BackHandler(enabled = drawerOpen || menuApp != null) {
+        menuApp = null
+        drawerOpen = false
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { lockScreen(context) })
+            }
+            .pointerInput(Unit) {
                 detectVerticalDragGestures { _, dragAmount ->
-                    if (dragAmount < -24f) drawerOpen = true
-                    if (dragAmount > 24f) drawerOpen = false
+                    if (dragAmount < -28f) drawerOpen = true
+                    if (dragAmount > 28f && !drawerOpen) expandNotifications(context)
                 }
             }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            StatusBar(onOpenSetup)
-            ClockWidget()
-            MediaWidget()
-            if (apps.isEmpty()) {
-                TiledBox(Modifier.fillMaxWidth()) { Label("Loading apps...", color = TextDim) }
-            } else {
-                FavoritesGrid(apps.take(8))
+        // Home (and its clock/status ticks) only composes while visible.
+        if (!drawerOpen) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                StatusBar(onOpenSetup)
+                ClockWidget()
+                MediaWidget()
+                Workspace(
+                    apps = pinnedApps,
+                    renames = renames,
+                    store = store,
+                    onLongPress = { menuApp = it }
+                )
+                Spacer(Modifier.weight(1f))
+                ActionButton("^  All apps  (swipe up)   |   swipe down: notifications   |   double-tap: lock") {
+                    drawerOpen = true
+                }
+                Dock(dockApps, renames, store, onLongPress = { menuApp = it })
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.weight(1f))
-            ActionButton("^  All apps  (swipe up)") { drawerOpen = true }
-            Spacer(Modifier.height(8.dp))
         }
 
-        // Drawer animation is capped at 250 ms.
         AnimatedVisibility(
             visible = drawerOpen,
             enter = slideInVertically(tween(250)) { it / 3 } + fadeIn(tween(250)),
             exit = slideOutVertically(tween(200)) { it / 3 } + fadeOut(tween(200))
         ) {
-            AppDrawer(apps = apps, onClose = { drawerOpen = false })
+            AppDrawer(
+                apps = apps,
+                store = store,
+                revision = revision,
+                onClose = { drawerOpen = false },
+                onLongPress = { menuApp = it }
+            )
+        }
+
+        val selected = menuApp
+        if (selected != null) {
+            AppMenu(
+                app = selected,
+                store = store,
+                renames = renames,
+                onChanged = { revision++ },
+                onClose = { menuApp = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun Workspace(
+    apps: List<AppEntry>,
+    renames: Map<String, String>,
+    store: LauncherStore,
+    onLongPress: (AppEntry) -> Unit
+) {
+    TiledBox(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Label("workspace / favorites", color = Accent, bold = true)
+            if (apps.isEmpty()) {
+                Label(
+                    "Empty for now. Long-press any app in the drawer and pin it " +
+                        "to build your own workspace.",
+                    color = TextDim
+                )
+            } else {
+                apps.chunked(4).forEach { rowApps ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowApps.forEach { app ->
+                            AppTile(app, renames, store, Modifier.weight(1f), onLongPress)
+                        }
+                        repeat(4 - rowApps.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Dock(
+    apps: List<AppEntry>,
+    renames: Map<String, String>,
+    store: LauncherStore,
+    onLongPress: (AppEntry) -> Unit
+) {
+    TiledBox(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Label("dock (long-press an app anywhere to change it)", color = TextDim, size = 11)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                apps.take(4).forEach { app ->
+                    AppTile(app, renames, store, Modifier.weight(1f), onLongPress)
+                }
+                repeat((4 - apps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Long-press menu: pin, hide, rename, dock, app info. */
+@Composable
+private fun AppMenu(
+    app: AppEntry,
+    store: LauncherStore,
+    renames: Map<String, String>,
+    onChanged: () -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    var name by remember(app.packageName) { mutableStateOf(renames[app.packageName] ?: app.label) }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xAA000000))
+            .clickable { onClose() }
+            .padding(20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Panel)
+                .border(2.dp, Border, RoundedCornerShape(14.dp))
+                .clickable { }
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppIcon(app, 44)
+                Column {
+                    Label(renames[app.packageName] ?: app.label, size = 18, bold = true)
+                    Label(app.packageName, color = TextDim, size = 11)
+                }
+            }
+            Label("Rename", color = Accent, bold = true)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(PanelSoft)
+                    .border(1.dp, Border, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+            ) {
+                BasicTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = TextMain, fontSize = 16.sp, fontFamily = FontFamily.Monospace),
+                    cursorBrush = SolidColor(Accent),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            ActionButton("Save name") {
+                store.rename(app.packageName, name)
+                onChanged()
+                onClose()
+            }
+            ActionButton(if (app.packageName in store.pinned) "Unpin from workspace" else "Pin to workspace") {
+                store.togglePinned(app.packageName)
+                onChanged()
+                onClose()
+            }
+            ActionButton(if (app.packageName in store.dock) "Remove from dock" else "Put in dock (replaces oldest if full)") {
+                if (app.packageName in store.dock) store.removeFromDock(app.packageName)
+                else store.addToDock(app.packageName)
+                onChanged()
+                onClose()
+            }
+            ActionButton(if (app.packageName in store.hidden) "Unhide app" else "Hide app") {
+                store.toggleHidden(app.packageName)
+                onChanged()
+                onClose()
+            }
+            ActionButton("App info") {
+                openAppInfo(context, app)
+                onClose()
+            }
+            ActionButton("Close") { onClose() }
         }
     }
 }
@@ -537,11 +900,7 @@ private fun StatusBar(onOpenSetup: () -> Unit) {
     val wifi = remember(tick) { wifiOn(context) }
     val wifiNet = remember(tick) { wifiConnected(context) }
     val bt = remember(tick) { bluetoothOn(context) }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        // Indicators only: tapping opens system settings, no fake toggle.
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Indicator(
             text = when {
                 wifiNet -> "Wi-Fi on"
@@ -605,7 +964,7 @@ private fun MediaWidget() {
                 Label("media", color = Accent, bold = true)
                 Label(
                     if (access) "Nothing playing right now."
-                    else "Grant notification access to show now playing here.",
+                    else "Grant notification access for media + badges.",
                     color = TextDim
                 )
                 if (!access) {
@@ -644,23 +1003,20 @@ private fun MediaButton(text: String, modifier: Modifier, onClick: () -> Unit) {
     ) { Label(text, color = Accent, bold = true) }
 }
 
-@Composable
-private fun FavoritesGrid(apps: List<AppEntry>) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        apps.chunked(4).forEach { rowApps ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rowApps.forEach { app ->
-                    AppTile(app, Modifier.weight(1f))
-                }
-                repeat(4 - rowApps.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
+
+// ---------------------------------------------------------------------------
+// App drawer: frequency-ranked, then Smart-Launcher-style letter sections
+// ---------------------------------------------------------------------------
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppTile(app: AppEntry, modifier: Modifier) {
+private fun AppTile(
+    app: AppEntry,
+    renames: Map<String, String>,
+    store: LauncherStore,
+    modifier: Modifier,
+    onLongPress: (AppEntry) -> Unit
+) {
     val context = LocalContext.current
     Box(
         modifier = modifier
@@ -668,8 +1024,8 @@ private fun AppTile(app: AppEntry, modifier: Modifier) {
             .background(Panel)
             .border(1.dp, Border, RoundedCornerShape(12.dp))
             .combinedClickable(
-                onClick = { launchApp(context, app) },
-                onLongClick = { openAppInfo(context, app) }
+                onClick = { launchApp(context, store, app) },
+                onLongClick = { onLongPress(app) }
             )
             .padding(10.dp),
         contentAlignment = Alignment.Center
@@ -677,7 +1033,7 @@ private fun AppTile(app: AppEntry, modifier: Modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             AppIcon(app, 44)
             Spacer(Modifier.height(6.dp))
-            Label(app.label, size = 11)
+            Label(renames[app.packageName] ?: app.label, size = 11)
         }
     }
 }
@@ -685,41 +1041,77 @@ private fun AppTile(app: AppEntry, modifier: Modifier) {
 @Composable
 private fun AppIcon(app: AppEntry, sizeDp: Int) {
     val context = LocalContext.current
+    val badges by MediaNotificationListener.badges.collectAsState()
     val icon by produceState<ImageBitmap?>(initialValue = null, app.packageName) {
         value = IconCache.load(context, app)
     }
-    val bitmap = icon
-    if (bitmap != null) {
-        Image(bitmap = bitmap, contentDescription = app.label, modifier = Modifier.size(sizeDp.dp))
-    } else {
-        Box(
-            modifier = Modifier
-                .size(sizeDp.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(PanelSoft)
-                .border(1.dp, Accent, RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center
-        ) { Label(app.label.take(1).uppercase(Locale.getDefault()), color = Accent, bold = true) }
+    Box(modifier = Modifier.size(sizeDp.dp)) {
+        val bitmap = icon
+        if (bitmap != null) {
+            Image(bitmap = bitmap, contentDescription = app.label, modifier = Modifier.size(sizeDp.dp))
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(sizeDp.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(PanelSoft)
+                    .border(1.dp, Accent, RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center
+            ) { Label(app.label.take(1).uppercase(Locale.getDefault()), color = Accent, bold = true) }
+        }
+        val badge = badges[app.packageName] ?: 0
+        if (badge > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 6.dp, y = (-6).dp)
+                    .clip(CircleShape)
+                    .background(Bad)
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+            ) { Label(if (badge > 99) "99+" else badge.toString(), color = Color.Black, size = 10, bold = true) }
+        }
     }
 }
 
-// ---------------------------------------------------------------------------
-// App drawer: vertical Smart-Launcher-style list with letter sections
-// ---------------------------------------------------------------------------
-
 @Composable
-private fun AppDrawer(apps: List<AppEntry>, onClose: () -> Unit) {
+private fun AppDrawer(
+    apps: List<AppEntry>,
+    store: LauncherStore,
+    revision: Int,
+    onClose: () -> Unit,
+    onLongPress: (AppEntry) -> Unit
+) {
     var query by remember { mutableStateOf("") }
-    val filtered = remember(apps, query) {
-        if (query.isBlank()) apps
-        else apps.filter {
-            it.label.contains(query, ignoreCase = true) ||
+    var showHidden by remember { mutableStateOf(false) }
+    val counts = remember(revision) { store.counts }
+    val hidden = remember(revision) { store.hidden.toSet() }
+    val renames = remember(revision) { store.renames }
+    fun display(app: AppEntry) = renames[app.packageName] ?: app.label
+    val visible = remember(apps, hidden, showHidden) {
+        apps.filter { showHidden || it.packageName !in hidden }
+    }
+    val filtered = remember(visible, query, counts) {
+        val matched = if (query.isBlank()) visible else visible.filter {
+            display(it).contains(query, ignoreCase = true) ||
+                it.label.contains(query, ignoreCase = true) ||
                 it.packageName.contains(query, ignoreCase = true)
         }
+        // Search results are ranked by launch frequency first.
+        if (query.isBlank()) matched
+        else matched.sortedWith(
+            compareByDescending<AppEntry> { counts[it.packageName] ?: 0 }
+                .thenBy { display(it).lowercase(Locale.getDefault()) }
+        )
     }
-    val sections = remember(filtered) {
+    val frequent = remember(filtered, counts, query) {
+        if (query.isNotBlank()) emptyList()
+        else filtered.filter { (counts[it.packageName] ?: 0) > 0 }
+            .sortedByDescending { counts[it.packageName] ?: 0 }
+            .take(10)
+    }
+    val sections = remember(filtered, renames) {
         filtered.groupBy {
-            val first = it.label.firstOrNull()?.uppercaseChar() ?: '#'
+            val first = display(it).firstOrNull()?.uppercaseChar() ?: '#'
             if (first.isLetter()) first else '#'
         }.toSortedMap()
     }
@@ -737,13 +1129,12 @@ private fun AppDrawer(apps: List<AppEntry>, onClose: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Label("apps (${filtered.size})", size = 20, bold = true)
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, Accent, RoundedCornerShape(8.dp))
-                    .clickable { onClose() }
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) { Label("close", color = Accent, bold = true) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton(if (showHidden) "hide hidden" else "show hidden (${hidden.size})") {
+                    showHidden = !showHidden
+                }
+                SmallButton("close") { onClose() }
+            }
         }
         Box(
             modifier = Modifier
@@ -753,7 +1144,7 @@ private fun AppDrawer(apps: List<AppEntry>, onClose: () -> Unit) {
                 .border(1.dp, Border, RoundedCornerShape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
-            if (query.isEmpty()) Label("Search apps...", color = TextDim)
+            if (query.isEmpty()) Label("Search apps... (ranked by how often you open them)", color = TextDim)
             BasicTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -763,16 +1154,31 @@ private fun AppDrawer(apps: List<AppEntry>, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
         }
+        Label("Long-press an app: pin, hide, rename, dock, info.", color = TextDim, size = 11)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            sections.forEach { (letter, sectionApps) ->
-                item(key = "header-$letter") {
-                    Label(letter.toString(), color = Accent, size = 15, bold = true)
+            if (frequent.isNotEmpty()) {
+                item(key = "header-frequent") {
+                    Label("* frequent", color = Good, size = 15, bold = true)
                 }
-                items(sectionApps, key = { it.packageName }) { app ->
-                    AppRow(app)
+                items(frequent, key = { "freq-" + it.packageName }) { app ->
+                    AppRow(app, renames, store, counts[app.packageName] ?: 0, onLongPress)
+                }
+            }
+            if (query.isNotBlank()) {
+                items(filtered, key = { it.packageName }) { app ->
+                    AppRow(app, renames, store, counts[app.packageName] ?: 0, onLongPress)
+                }
+            } else {
+                sections.forEach { (letter, sectionApps) ->
+                    item(key = "header-$letter") {
+                        Label(letter.toString(), color = Accent, size = 15, bold = true)
+                    }
+                    items(sectionApps, key = { it.packageName }) { app ->
+                        AppRow(app, renames, store, counts[app.packageName] ?: 0, onLongPress)
+                    }
                 }
             }
             item { Spacer(Modifier.height(32.dp)) }
@@ -780,9 +1186,26 @@ private fun AppDrawer(apps: List<AppEntry>, onClose: () -> Unit) {
     }
 }
 
+@Composable
+private fun SmallButton(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, Accent, RoundedCornerShape(8.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) { Label(text, color = Accent, size = 12, bold = true) }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppRow(app: AppEntry) {
+private fun AppRow(
+    app: AppEntry,
+    renames: Map<String, String>,
+    store: LauncherStore,
+    launchCount: Int,
+    onLongPress: (AppEntry) -> Unit
+) {
     val context = LocalContext.current
     Row(
         modifier = Modifier
@@ -790,8 +1213,8 @@ private fun AppRow(app: AppEntry) {
             .clip(RoundedCornerShape(10.dp))
             .background(PanelSoft)
             .combinedClickable(
-                onClick = { launchApp(context, app) },
-                onLongClick = { openAppInfo(context, app) }
+                onClick = { launchApp(context, store, app) },
+                onLongClick = { onLongPress(app) }
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -799,9 +1222,10 @@ private fun AppRow(app: AppEntry) {
     ) {
         AppIcon(app, 40)
         Column(Modifier.weight(1f)) {
-            Label(app.label, size = 16)
+            Label(renames[app.packageName] ?: app.label, size = 16)
             Label(app.packageName, color = TextDim, size = 11)
         }
+        if (launchCount > 0) Label("x$launchCount", color = Good, size = 11, bold = true)
         Label(">", color = Accent, bold = true)
     }
 }
