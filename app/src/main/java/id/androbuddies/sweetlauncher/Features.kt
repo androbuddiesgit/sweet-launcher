@@ -375,13 +375,7 @@ private fun MiniAppTile(
         modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xF511111B))
             .border(1.dp, ThemeState.border, RoundedCornerShape(12.dp))
             .softPress(
-                onClick = {
-                    store.recordLaunch(app.packageName)
-                    val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                    if (intent != null) {
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        runCatching { context.startActivity(intent) }
-                    }
+                onClick = { AppLock.launch(context, store, app) }
                 },
                 onLongClick = { onLongPress(app) }
             )
@@ -497,7 +491,7 @@ fun WidgetSection() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FeatureLabel("Widget unavailable", color = Color(0xFFA6ADC8))
-                    FeatureLabel("remove", color = Color(0xFFF38BA8), bold = true)
+                    if (EditModeState.active) FeatureLabel("remove", color = Color(0xFFF38BA8), bold = true)
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -507,7 +501,7 @@ fun WidgetSection() {
                                 setAppWidget(id, info)
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(170.dp)
+                        modifier = Modifier.fillMaxWidth().height((150 * CardSizes.scale("widget")).dp)
                     )
                     Box(
                         modifier = Modifier.clip(RoundedCornerShape(8.dp))
