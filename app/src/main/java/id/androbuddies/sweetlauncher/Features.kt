@@ -198,7 +198,7 @@ fun cycleIconPack(context: Context): String {
 }
 
 /** Best-effort icon-pack drawable lookup by common resource naming. */
-fun loadIconPackDrawable(context: Context, app: AppEntry): Drawable? {
+fun loadIconPackDrawable(context: Context, app: AppEntry): Drawable? { IconPackEngine.drawable(context, app)?.let { return it }
     val pack = featurePrefs(context).getString("icon_pack", null) ?: return null
     return runCatching {
         val resources = context.packageManager.getResourcesForApplication(pack)
@@ -223,7 +223,7 @@ fun loadIconPackDrawable(context: Context, app: AppEntry): Drawable? {
 // ---------------------------------------------------------------------------
 
 fun gridColumns(context: Context): Int =
-    featurePrefs(context).getInt("grid_columns", 4).coerceIn(3, 5)
+    if (featurePrefs(context).contains("grid_columns")) featurePrefs(context).getInt("grid_columns", 4).coerceIn(3, 8) else (context.resources.configuration.smallestScreenWidthDp / 90).coerceIn(3, 8)
 
 fun cycleGridColumns(context: Context): String {
     val next = when (gridColumns(context)) { 3 -> 4; 4 -> 5; else -> 3 }
@@ -327,7 +327,7 @@ fun FolderSection(
     if (folders.isEmpty()) return
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(Color(0xF511111B)).border(2.dp, ThemeState.border, RoundedCornerShape(12.dp))
+            .background(if (widgetIds.isEmpty()) Color.Transparent else Color(0xF511111B)).border(if (widgetIds.isEmpty()) 0.dp else 2.dp, ThemeState.border, RoundedCornerShape(12.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -460,7 +460,7 @@ fun WidgetSection() {
     }
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(Color(0xF511111B)).border(2.dp, ThemeState.border, RoundedCornerShape(12.dp))
+            .background(if (widgetIds.isEmpty()) Color.Transparent else Color(0xF511111B)).border(if (widgetIds.isEmpty()) 0.dp else 2.dp, ThemeState.border, RoundedCornerShape(12.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -486,7 +486,7 @@ fun WidgetSection() {
             ) { FeatureLabel("+ add widget", color = ThemeState.accent, size = 12, bold = true) }
         }
         if (widgetIds.isEmpty()) {
-            FeatureLabel("No widgets yet. Add a real Android widget to your workspace.", color = Color(0xFFA6ADC8))
+            Spacer(Modifier.height(0.dp)); if (false) FeatureLabel("", color = Color(0xFFA6ADC8))
         }
         widgetIds.forEach { id ->
             val info = remember(id) { manager.getAppWidgetInfo(id) }
