@@ -31,8 +31,7 @@ import kotlin.math.abs
 
 object EditModeState { var active by mutableStateOf(false) }
 
-@Composable fun cardGradientEnabled(): Boolean = LocalContext.current.getSharedPreferences("sweet_launcher", 0).getBoolean("card_gradient", false)
-val SweetGradient = Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF9333EA), Color(0xFFEC4899), Color(0xFFF97316)))
+
 
 @Composable
 fun Text(text: String, color: Color = Color.White, fontSize: TextUnit = 14.sp, fontWeight: FontWeight? = null, modifier: Modifier = Modifier) { BasicText(text, modifier = modifier, style = TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight)) }
@@ -100,7 +99,7 @@ fun EditModeBar(onSetup: () -> Unit, onDone: () -> Unit, modifier: Modifier = Mo
             }
             Text("Setup", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.25f)).clickable { onSetup() }.padding(horizontal = 12.dp, vertical = 8.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Selesai", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(SweetGradient).clickable { onDone() }.padding(horizontal = 12.dp, vertical = 8.dp))
+            Text("Selesai", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF2A2A3A)).clickable { onDone() }.padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
 }
