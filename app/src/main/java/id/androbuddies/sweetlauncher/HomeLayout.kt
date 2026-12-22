@@ -109,7 +109,7 @@ fun HyprlandBar(onOpenSetup: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BarBg)
             .border(1.dp, ThemeState.border, RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = 5.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -311,7 +311,7 @@ fun SmallDock(
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(BarBg)
             .border(1.dp, ThemeState.border, RoundedCornerShape(18.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         dockApps.take(5).forEach { app ->
