@@ -1,0 +1,182 @@
+package id.androbuddies.sweetlauncher
+
+import android.accessibilityservice.AccessibilityService
+import android.app.Activity
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.view.accessibility.AccessibilityEvent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+
+/**
+ * Re-apply immersive fullscreen. Called on create, resume, every window
+ * focus change, after Back closes the drawer/menu, and whenever the
+ * system bars become visible again (edge-swipe / back gesture), so the
+ * status bar never stays on screen.
+ */
+fun applyImmersive(activity: Activity) {
+    val window = activity.window
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    WindowInsetsControllerCompat(window, window.decorView).apply {
+        hide(WindowInsetsCompat.Type.systemBars())
+        systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+}
+
+/**
+ * Preferred double-tap lock. Uses the accessibility GLOBAL_ACTION_LOCK_SCREEN
+ * (Android 9+), which keeps fingerprint/face unlock working - unlike
+ * device-admin lockNow(), which forces PIN/pattern on many phones.
+ * The service retrieves no window content and ignores all events; it only
+ * exists so the system lets us perform the lock action. The user must
+ * enable "SweetLauncher lock" in Accessibility settings (setup screen
+ * explains this and deep-links there).
+ */
+class LockAccessibilityService : AccessibilityService() {
+    override fun onServiceConnected() {
+        instance = this
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Intentionally ignored: no content is read.
+    }
+
+    override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (instance === this) instance = null
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    companion object {
+        @Volatile private var instance: LockAccessibilityService? = null
+
+        /** Returns true if the screen was locked via accessibility. */
+        fun lock(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+            val service = instance ?: return false
+            return runCatching {
+                service.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+            }.getOrDefault(false)
+        }
+    }
+}
+
+fun isLockAccessibilityEnabled(context: Context): Boolean {
+    val enabled = Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ) ?: return false
+    val expected = ComponentName(context, LockAccessibilityService::class.java)
+    return enabled.split(':').any {
+        ComponentName.unflattenFromString(it) == expected
+    }
+}
+
+/** Fallback: open the system device-admin enable screen (force-lock only). */
+fun enableDeviceAdmin(context: Context) {
+    val component = ComponentName(context, LockAdminReceiver::class.java)
+    val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+        putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, component)
+        putExtra(
+            DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+            "Allows SweetLauncher to lock the screen on double-tap. " +
+                "Force-lock only. Note: after a device-admin lock, many phones " +
+                "require PIN/pattern once; the accessibility option avoids that."
+        )
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+}
+
+// ---------------------------------------------------------------------------
+// Soft compositor-friendly animation helpers (all settle within ~300 ms,
+// transform/alpha only, no blur, no layout thrash beyond animateContentSize)
+// ---------------------------------------------------------------------------
+
+/** Gentle spring: high stiffness so it settles fast, slight under-damping. */
+fun <T> softSpring() = spring<T>(
+    dampingRatio = 0.9f,
+    stiffness = Spring.StiffnessMedium
+)
+
+/** Smooth size changes for workspace / dock / cards. */
+fun Modifier.softSize(): Modifier = composed {
+    animateContentSize(animationSpec = softSpring())
+}
+
+/** Soft entrance: fade + slight scale/translate, 260 ms. */
+fun Modifier.softEnter(): Modifier = composed {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val progress by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(durationMillis = 260),
+        label = "softEnter"
+    )
+    graphicsLayer {
+        alpha = progress
+        val scale = 0.96f + 0.04f * progress
+        scaleX = scale
+        scaleY = scale
+        translationY = (1f - progress) * 24f
+    }
+}
+
+/** Press feedback for tiles/rows: gentle 0.97 scale, long-press included. */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.softPress(onClick: () -> Unit, onLongClick: () -> Unit): Modifier = composed {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
+        label = "softPress"
+    )
+    graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }.combinedClickable(
+        interactionSource = interaction,
+        indication = null,
+        onClick = onClick,
+        onLongClick = onLongClick
+    )
+}
+
+/** Placement animation for drawer rows when ranking/filtering changes. */
+fun LazyItemScope.softItem(): Modifier =
+    Modifier.animateItem(
+        fadeInSpec = tween(durationMillis = 220),
+        placementSpec = softSpring(),
+        fadeOutSpec = tween(durationMillis = 180)
+    )
