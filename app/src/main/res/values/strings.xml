@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">SweetLauncher</string>
     <string name="device_admin_description">Lets SweetLauncher lock the screen when you double-tap the home screen. Only the force-lock policy is used.</string>
+    <string name="accessibility_description">Lets SweetLauncher lock the screen on double-tap using the system lock action. It does not read screen content or text.</string>
 </resources>
