@@ -127,11 +127,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-        hideSystemBars()
-        setContent { SweetLauncherApp() }
+        applyImmersive(this)
+        window.decorView.setOnSystemUiVisibilityChangeListener { window.decorView.postDelayed({ applyImmersive(this@MainActivity) }, 120) }; setContent { SweetLauncherApp() }
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
+    override fun onResume() { super.onResume(); applyImmersive(this) }; override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
     }
@@ -390,18 +390,18 @@ private fun lockComponent(context: Context) =
     ComponentName(context, LockAdminReceiver::class.java)
 
 private fun isLockAdminActive(context: Context): Boolean {
-    val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return false
+    if (LockAccessibilityService.lock()) return; val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return false
     return dpm.isAdminActive(lockComponent(context))
 }
 
 /** Double-tap lock: only locks if the user enabled device admin; otherwise
  *  opens the system enable-admin screen instead of pretending. */
 private fun lockScreen(context: Context) {
-    val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return
+    if (LockAccessibilityService.lock()) return; val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return
     if (dpm.isAdminActive(lockComponent(context))) {
         runCatching { dpm.lockNow() }
     } else {
-        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+        openSettings(context, Settings.ACTION_ACCESSIBILITY_SETTINGS); return; val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, lockComponent(context))
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
@@ -462,7 +462,7 @@ private fun TiledBox(modifier: Modifier = Modifier, content: @Composable () -> U
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(Panel)
-            .border(2.dp, Border, RoundedCornerShape(12.dp))
+            .border(2.dp, Border, RoundedCornerShape(12.dp)).softSize().softEnter()
             .padding(12.dp)
     ) { content() }
 }
@@ -505,7 +505,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
     var homeHeld by remember { mutableStateOf(isDefaultHome(context)) }
     var notifAccess by remember { mutableStateOf(hasNotificationAccess(context)) }
     var lockActive by remember { mutableStateOf(isLockAdminActive(context)) }
-    var backupMessage by remember { mutableStateOf("") }
+    var backupMessage by remember { mutableStateOf("") }; var wallpaperMessage by remember { mutableStateOf("") }
     val roleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { homeHeld = isDefaultHome(context) }
@@ -519,7 +519,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
             "Backup saved."
         }.getOrDefault("Backup failed.")
     }
-    val importLauncher = rememberLauncherForActivityResult(
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> wallpaperMessage = if (uri == null) "Gallery selection cancelled." else if (setGalleryWallpaper(context, uri)) "Gallery wallpaper set." else "Could not use that image." }; val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         backupMessage = if (uri == null) "Restore cancelled." else runCatching {
@@ -606,14 +606,14 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Label("4. Double-tap lock (optional)", bold = true)
                 Label(
-                    "Uses device admin with the force-lock policy only - no wipe, " +
-                        "no password policies. Swipe down opens notifications, " +
+                    "Recommended: enable SweetLauncher lock in Accessibility settings. It uses the system lock action and keeps fingerprint unlock. Or enable device admin (force-lock only) as fallback. Double-tap works only after one is enabled. " +
+                        "Swipe down opens notifications, " +
                         "swipe up opens the app drawer.",
                     color = TextDim
                 )
-                Label(if (lockActive) "Status: enabled" else "Status: not enabled",
-                    color = if (lockActive) Good else Bad)
-                ActionButton("Enable double-tap lock") { lockScreen(context) }
+                Label(when { isLockAccessibilityEnabled(context) -> "Status: accessibility lock enabled"; lockActive -> "Status: device-admin lock enabled"; else -> "Status: not enabled - enable one option below" },
+                    color = if (lockActive || isLockAccessibilityEnabled(context)) Good else Bad)
+                ActionButton("1) Open Accessibility settings - enable SweetLauncher lock") { openSettings(context, Settings.ACTION_ACCESSIBILITY_SETTINGS) }; ActionButton("2) Or enable device admin lock (fallback)") { enableDeviceAdmin(context) }; ActionButton("Test lock now") { lockScreen(context) }
             }
         }
         TiledBox(Modifier.fillMaxWidth()) {
@@ -644,7 +644,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
                 }
             }
         }
-        ActionButton("Continue to SweetLauncher") { onDone() }
+        TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("7. Wallpaper", bold = true); Label("Default is the built-in SweetLauncher forest sunlight wallpaper, drawn in code - it is the background when no system wallpaper is set. You can switch to your system wallpaper, or pick any image from your gallery.", color = TextDim); if (wallpaperMessage.isNotEmpty()) Label(wallpaperMessage, color = Accent); ActionButton("Use default forest wallpaper") { setWallpaperMode(context, "forest"); wallpaperMessage = "Default forest wallpaper set." }; ActionButton("Use system wallpaper") { setWallpaperMode(context, "system"); wallpaperMessage = "System wallpaper will show through." }; ActionButton("Choose wallpaper from gallery") { galleryLauncher.launch(arrayOf("image/*")) } } }; ActionButton("Continue to SweetLauncher") { onDone() }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -685,9 +685,9 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
         val chosen = store.dock.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
         if (chosen.isNotEmpty()) chosen else apps.take(4)
     }
-    BackHandler(enabled = drawerOpen || menuApp != null) {
-        menuApp = null
-        drawerOpen = false
+    LaunchedEffect(drawerOpen, menuApp) { applyImmersive(context as ComponentActivity); delay(350); applyImmersive(context as ComponentActivity) }; BackHandler(enabled = drawerOpen || menuApp != null) {
+        menuApp = null; applyImmersive(context as ComponentActivity)
+        drawerOpen = false; applyImmersive(context as ComponentActivity)
     }
 
     Box(
@@ -703,7 +703,7 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
                 }
             }
     ) {
-        // Home (and its clock/status ticks) only composes while visible.
+        WallpaperBackground(); // Home (and its clock/status ticks) only composes while visible.
         if (!drawerOpen) {
             Column(
                 modifier = Modifier
@@ -732,8 +732,8 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
 
         AnimatedVisibility(
             visible = drawerOpen,
-            enter = slideInVertically(tween(250)) { it / 3 } + fadeIn(tween(250)),
-            exit = slideOutVertically(tween(200)) { it / 3 } + fadeOut(tween(200))
+            enter = slideInVertically(softSpring()) { it / 3 } + fadeIn(tween(280)),
+            exit = slideOutVertically(softSpring()) { it / 3 } + fadeOut(tween(220))
         ) {
             AppDrawer(
                 apps = apps,
@@ -1023,9 +1023,9 @@ private fun AppTile(
             .clip(RoundedCornerShape(12.dp))
             .background(Panel)
             .border(1.dp, Border, RoundedCornerShape(12.dp))
-            .combinedClickable(
-                onClick = { launchApp(context, store, app) },
-                onLongClick = { onLongPress(app) }
+            .softPress(
+                { launchApp(context, store, app) },
+                { onLongPress(app) }
             )
             .padding(10.dp),
         contentAlignment = Alignment.Center
@@ -1164,12 +1164,12 @@ private fun AppDrawer(
                     Label("* frequent", color = Good, size = 15, bold = true)
                 }
                 items(frequent, key = { "freq-" + it.packageName }) { app ->
-                    AppRow(app, renames, store, counts[app.packageName] ?: 0, onLongPress)
+                    Box(softItem()) { AppRow(app, renames, store, counts[app.packageName] ?: 0, onLongPress) }
                 }
             }
             if (query.isNotBlank()) {
                 items(filtered, key = { it.packageName }) { app ->
-                    AppRow(app, renames, store, counts[app.packageName] ?: 0, onLongPress)
+                    Box(softItem()) { AppRow(app, renames, store, counts[app.packageName] ?: 0, onLongPress) }
                 }
             } else {
                 sections.forEach { (letter, sectionApps) ->
@@ -1177,7 +1177,7 @@ private fun AppDrawer(
                         Label(letter.toString(), color = Accent, size = 15, bold = true)
                     }
                     items(sectionApps, key = { it.packageName }) { app ->
-                        AppRow(app, renames, store, counts[app.packageName] ?: 0, onLongPress)
+                        Box(softItem()) { AppRow(app, renames, store, counts[app.packageName] ?: 0, onLongPress) }
                     }
                 }
             }
@@ -1212,9 +1212,9 @@ private fun AppRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(PanelSoft)
-            .combinedClickable(
-                onClick = { launchApp(context, store, app) },
-                onLongClick = { onLongPress(app) }
+            .softPress(
+                { launchApp(context, store, app) },
+                { onLongPress(app) }
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
