@@ -160,7 +160,7 @@ fun PinSetupCard() {
             PinField("Ulangi PIN baru", confirm) { confirm = it }
             if (message.isNotEmpty()) Text(message, fontSize = 12.sp, color = Color.White)
             Text("Simpan PIN", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(12.dp)).background(SweetGradient).clickable {
+                modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2A2A3A)).clickable {
                     message = when {
                         AppLock.hasPin && !AppLock.verify(context, current) -> "PIN saat ini salah"
                         newPin.length != 4 -> "PIN harus 4 digit"
