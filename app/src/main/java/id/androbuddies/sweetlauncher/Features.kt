@@ -323,7 +323,7 @@ fun FolderSection(
 ) {
     val context = LocalContext.current
     var expanded by remember { mutableStateOf<String?>(null) }
-    val folders = remember(apps) { folderMap(context) }
+    val widgetIds = listOf(1); val folders = remember(apps) { folderMap(context) }
     if (folders.isEmpty()) return
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
