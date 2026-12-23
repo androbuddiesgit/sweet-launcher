@@ -289,7 +289,8 @@ class LauncherStore(private val prefs: SharedPreferences) {
         putList("dock", (current + pkg).takeLast(4))
     }
 
-    fun removeFromDock(pkg: String) = putList("dock", dock - pkg)
+    fun removeFromDock(pkg: String) { prefs.edit().putBoolean("dock_initialized", true).apply(); putList("dock", dock - pkg) }
+    fun dockInitialized(): Boolean = prefs.getBoolean("dock_initialized", false)
 
     private fun jsonObject(key: String): JSONObject =
         runCatching { JSONObject(prefs.getString(key, "{}") ?: "{}") }.getOrDefault(JSONObject())
@@ -589,7 +590,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
     var homeHeld by remember { mutableStateOf(isDefaultHome(context)) }
     var notifAccess by remember { mutableStateOf(hasNotificationAccess(context)) }
     var lockActive by remember { mutableStateOf(isLockAdminActive(context)) }
-    var backupMessage by remember { mutableStateOf("") }; var section by remember { mutableStateOf<String?>(null) }; var wallpaperMessage by remember { mutableStateOf("") }
+    var backupMessage by remember { mutableStateOf("") }; var settingsQuery by remember { mutableStateOf("") }; var section by remember { mutableStateOf<String?>(null) }; var wallpaperMessage by remember { mutableStateOf("") }
     val roleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { homeHeld = isDefaultHome(context) }
@@ -651,7 +652,11 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
                 Box(Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(2.dp)).background(BarBg).border(1.dp, ThemeState.accent, RoundedCornerShape(2.dp)).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) { Label("> open an app...", color = ThemeState.accent, size = 12, bold = true) }
             }
         }
-        if (section == null) { listOf("Homescreen", "App drawer", "Widget", "Gesture", "Keamanan", "Backup").forEach { name -> ActionButton(name + "  ›") { section = name } } } else { ActionButton("← Kembali") { section = null }; Label(section ?: "", size = 18, bold = true) }
+        if (section == null) {
+            BasicTextField(value = settingsQuery, onValueChange = { settingsQuery = it }, singleLine = true, textStyle = TextStyle(color = TextMain, fontSize = 15.sp, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(Accent), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(BarBg).border(1.dp, ThemeState.accent, RoundedCornerShape(2.dp)).padding(12.dp), decorationBox = { inner -> if (settingsQuery.isEmpty()) Label("Cari setting: ikon, tema, pin, backup...", color = TextDim); inner() })
+            val keywords = mapOf("Homescreen" to "wallpaper tema ikon grid kartu dock alpha ukuran", "App drawer" to "drawer aplikasi hidden kategori search", "Widget" to "widget notifikasi media badge", "Gesture" to "gesture swipe double tap lock kunci", "Keamanan" to "pin kunci aplikasi keamanan lock", "Backup" to "backup restore export import")
+            listOf("Homescreen", "App drawer", "Widget", "Gesture", "Keamanan", "Backup").filter { settingsQuery.isBlank() || it.contains(settingsQuery, true) || (keywords[it] ?: "").contains(settingsQuery, true) }.forEach { name -> ActionButton(name + "  ›") { section = name } }
+        } else { ActionButton("← Kembali") { section = null }; Label(section ?: "", size = 18, bold = true) }
 if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingsGroupHeader("Homescreen", "Umum"); Label("1. Default home app", bold = true)
@@ -793,7 +798,7 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
     }
     val dockApps = remember(apps, revision) {
         val chosen = store.dock.filter { it !in store.hidden }.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
-        if (chosen.isNotEmpty()) chosen else apps.take(4)
+        if (chosen.isNotEmpty() || store.dockInitialized()) chosen else apps.take(4)
     }
     LaunchedEffect(drawerOpen, menuApp) { applyImmersive(context as ComponentActivity); delay(350); applyImmersive(context as ComponentActivity) }; BackHandler(enabled = EditModeState.active && !drawerOpen && menuApp == null) { EditModeState.active = false }
     BackHandler(enabled = drawerOpen || menuApp != null) {
