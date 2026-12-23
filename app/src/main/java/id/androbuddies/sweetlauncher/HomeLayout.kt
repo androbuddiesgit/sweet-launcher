@@ -291,13 +291,11 @@ private fun MiniButton(text: String, onClick: () -> Unit) {
 
 @Composable
 fun AllAppsButton(onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(
-            modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(BarBg)
-                .border(1.dp, ThemeState.accent, RoundedCornerShape(999.dp))
-                .clickable { onClick() }.padding(horizontal = 18.dp, vertical = 8.dp)
-        ) { BarLabel("^ all apps", color = ThemeState.accent, size = 12, bold = true) }
-    }
+    Box(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarBg)
+            .border(1.dp, ThemeState.accent, RoundedCornerShape(10.dp))
+            .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp)
+    ) { BarLabel("> open an app...", color = ThemeState.accent, size = 13, bold = true) }
 }
 
 /** Small bottom dock with round icons. Long-press drag to reorder. */

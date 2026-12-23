@@ -101,7 +101,14 @@ fun cycleTheme(context: Context): String {
         Triple("Forest green", Color(0xFF7BC47F), Color(0xFFD8F3A5)),
         Triple("Sunset", Color(0xFFFFB86B), Color(0xFFFF8FA3)),
         Triple("Ocean", Color(0xFF4CC9F0), Color(0xFF90E0EF)),
-        Triple("Mono", Color(0xFFCDD6F4), Color(0xFFFFFFFF))
+        Triple("Mono", Color(0xFFCDD6F4), Color(0xFFFFFFFF)),
+        Triple("Tokyo Night", Color(0xFF7AA2F7), Color(0xFFBB9AF7)),
+        Triple("Catppuccin", Color(0xFF89B4FA), Color(0xFFF5C2E7)),
+        Triple("Gruvbox", Color(0xFFD79921), Color(0xFFB8BB26)),
+        Triple("Nord", Color(0xFF88C0D0), Color(0xFF81A1C1)),
+        Triple("Rose Pine", Color(0xFFEBBCBA), Color(0xFF9CCFD8)),
+        Triple("Kanagawa", Color(0xFF7E9CD8), Color(0xFF98BB6C)),
+        Triple("Everforest", Color(0xFFA7C080), Color(0xFFDBBC7F))
     )
     val prefs = featurePrefs(context)
     val next = (prefs.getInt("theme_index", 0) + 1) % presets.size
