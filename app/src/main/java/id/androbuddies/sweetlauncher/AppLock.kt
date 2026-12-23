@@ -45,7 +45,7 @@ object AppLock {
     fun toggle(context: Context, app: AppEntry) {
         load(context)
         when {
-            isLocked(app) -> { locked = locked - app.packageName; saveLocked(context) }
+            isLocked(app) -> { if (!request(app) { locked = locked - app.packageName; saveLocked(context) }) { locked = locked - app.packageName; saveLocked(context) } }
             hasPin -> { locked = locked + app.packageName; saveLocked(context) }
             else -> setupFor = app
         }

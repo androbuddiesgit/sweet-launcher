@@ -58,7 +58,7 @@ import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 private // Top bar: workspace + gear only (no duplicate clock/battery/wifi)
-val BarBg: Color get() = Color(0xFF11111B).copy(alpha = maxOf(UiPrefs.cardAlpha, 0.92f))
+val BarBg: Color get() = Color(0xFF11111B).copy(alpha = UiPrefs.cardAlpha)
 private val CardBgUnused: Color get() = Color(0xFF11111B).copy(alpha = UiPrefs.cardAlpha)
 private val TextMain2 = Color(0xFFCDD6F4)
 private val TextDim2 = Color(0xFFA6ADC8)
@@ -135,7 +135,7 @@ fun HyprlandBar(onOpenSetup: () -> Unit) {
 @Composable
 private fun SmallCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xF011111B))
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF11111B).copy(alpha = UiPrefs.cardAlpha))
             .softSize().softEnter().padding(LocalAdaptiveSpec.current.cardPadding)
     ) { content() }
 }
@@ -331,15 +331,11 @@ private fun DockIcon(
     val context = LocalContext.current
     val spec = LocalAdaptiveSpec.current
     val iconSize = minOf(spec.dockIconSize.value.toInt(), 40)
-    val badges = MediaNotificationListener.badges.value
-    val showLabel = true
+    val showLabel = dockLabelsVisible(context)
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier.size(iconSize.dp).softPress(
-                onClick = {
-                    val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                    if (intent != null) { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); runCatching { context.startActivity(intent) } }
-                },
+                onClick = { AppLock.launch(context, store, app) },
                 onLongClick = { onLongPress(app) },
             ),
         ) {
@@ -349,12 +345,6 @@ private fun DockIcon(
             } else {
                 if (false) Box(Modifier.size(spec.dockIconSize).clip(CircleShape).background(Color(0xFF1E1E2E)), Alignment.Center) {
                     BarLabel(app.label.take(1), color = ThemeState.accent, bold = true)
-                }
-            }
-            val badge = badges[app.packageName] ?: 0
-            if (badge > 0) {
-                Box(modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Color(0xFFF38BA8)).padding(horizontal = 4.dp)) {
-                    BarLabel(badge.toString(), color = Color.Black, size = 9, bold = true)
                 }
             }
         }

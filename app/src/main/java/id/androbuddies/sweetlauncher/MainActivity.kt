@@ -479,7 +479,7 @@ private fun TiledBox(modifier: Modifier = Modifier, content: @Composable () -> U
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Panel.copy(alpha = 0.94f))
+            .background(Panel.copy(alpha = UiPrefs.cardAlpha))
             .border(2.dp, Border, RoundedCornerShape(12.dp)).softSize().softEnter()
             .padding(12.dp)
     ) { Box(Modifier.matchParentSize().blur(8.dp).background(PanelSoft.copy(alpha = 0.30f))); Box(Modifier.padding(12.dp)) { content() } }
@@ -704,7 +704,8 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
         val chosen = store.dock.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
         if (chosen.isNotEmpty()) chosen else apps.take(4)
     }
-    LaunchedEffect(drawerOpen, menuApp) { applyImmersive(context as ComponentActivity); delay(350); applyImmersive(context as ComponentActivity) }; BackHandler(enabled = drawerOpen || menuApp != null) {
+    LaunchedEffect(drawerOpen, menuApp) { applyImmersive(context as ComponentActivity); delay(350); applyImmersive(context as ComponentActivity) }; BackHandler(enabled = EditModeState.active && !drawerOpen && menuApp == null) { EditModeState.active = false }
+    BackHandler(enabled = drawerOpen || menuApp != null) {
         menuApp = null; applyImmersive(context as ComponentActivity)
         drawerOpen = false; applyImmersive(context as ComponentActivity)
     }
@@ -713,9 +714,9 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .pinchToSetup(!drawerOpen) { EditModeState.active = false; onOpenSetup() }
-            .workspaceSwipe(!drawerOpen, { WorkspaceState.page = (WorkspaceState.page + 1).coerceAtMost(4) }, { WorkspaceState.page = (WorkspaceState.page - 1).coerceAtLeast(0) })
+            .workspaceSwipe(!drawerOpen, { WorkspaceState.page = (WorkspaceState.page + 1).coerceAtMost(5) }, { WorkspaceState.page = (WorkspaceState.page - 1).coerceAtLeast(1) })
             .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { if (!drawerOpen) lockScreen(context) }, onLongPress = { if (!drawerOpen) EditModeState.active = true })
+                detectTapGestures(onDoubleTap = { if (!drawerOpen) lockScreen(context) }, onLongPress = { if (!drawerOpen && !UiPrefs.lockLayout) EditModeState.active = true })
             }
             .swipeUpDown(!drawerOpen, { drawerOpen = true }, { if (!drawerOpen) expandNotifications(context) })
     ) {
@@ -730,12 +731,13 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
                 if (isOneHandMode(context)) Spacer(Modifier.weight(0.18f))
                 HyprlandBar(onOpenSetup)
 Spacer(Modifier.weight(0.35f))
-                ResizableCard("media", Modifier.fillMaxWidth().heightIn(min = (132 * CardSizes.scale("media")).dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalTypingEnabled provides true) { TwoColumnCards(apps.size) }
+                ResizableCard("media", Modifier.fillMaxWidth().heightIn(min = 132.dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalTypingEnabled provides true) { TwoColumnCards(apps.size) }
                 }
 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Column(Modifier.weight(1f)) { ResizableCard("widget", Modifier.fillMaxWidth()) { Box(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())) { WidgetSection() } } }
-                    Column(Modifier.weight(1f)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }) }
+                    Column(Modifier.weight(1f)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }, onChanged = { revision++ }) }
                 }
+                FolderSection(apps, renames, store) { menuApp = it }
                 Spacer(Modifier.weight(0.65f))
 AllAppsButton { drawerOpen = true }; if (EditModeState.active) EditModeBar(onSetup = { EditModeState.active = false; onOpenSetup() }, onDone = { EditModeState.active = false })
                 SmallDock(dockApps, renames, store, onLongPress = { menuApp = it })
@@ -775,7 +777,7 @@ private fun Workspace(
     apps: List<AppEntry>,
     renames: Map<String, String>,
     store: LauncherStore,
-    onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}
+    onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}, onChanged: () -> Unit = {}
 ) {
     ResizableCard("workspace", Modifier.fillMaxWidth()) { TiledBox(Modifier.fillMaxWidth().heightIn(max = 340.dp)) { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val context = LocalContext.current; 
@@ -789,7 +791,7 @@ private fun Workspace(
                 apps.chunked(gridColumns(context).coerceIn(3, 5)).forEach { rowApps ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowApps.forEach { app ->
-                            AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = true, onMove = { dir -> store.moveApp(app.packageName, dir) })
+                            AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = true, onMove = { dir -> if (!UiPrefs.lockLayout) { store.moveApp(app.packageName, dir); onChanged() } })
                         }
                         repeat((gridColumns(context) - rowApps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f).aspectRatio(1f)) }
                     }
@@ -811,7 +813,7 @@ private fun Dock(
             
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 apps.take(4).forEach { app ->
-                    AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = true, onMove = { dir -> store.moveApp(app.packageName, dir) })
+                    AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = true, onMove = { dir -> if (!UiPrefs.lockLayout) { store.moveApp(app.packageName, dir); onChanged() } })
                 }
                 repeat((4 - apps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f).aspectRatio(1f)) }
             }

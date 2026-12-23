@@ -41,7 +41,7 @@ fun Text(text: String, color: Color = Color.White, fontSize: TextUnit = 14.sp, f
 @Composable
 fun BlurCard(modifier: Modifier = Modifier, corner: Int = 24, content: @Composable BoxScope.() -> Unit) {
     Box(modifier.clip(RoundedCornerShape(corner.dp)).border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(corner.dp))) {
-        Box(Modifier.matchParentSize().blur(8.dp).background(Color(0xE611111B)))
+        Box(Modifier.matchParentSize().blur(8.dp).background(Color(0xFF11111B).copy(alpha = UiPrefs.cardAlpha)))
         Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.05f)))
         content()
     }
@@ -146,7 +146,7 @@ fun ResizableCard(id: String, modifier: Modifier = Modifier, content: @Composabl
     val context = LocalContext.current
     LaunchedEffect(Unit) { CardSizes.load(context) }
     val editing = EditModeState.active && CardSizes.selected == id
-    Box(modifier.pointerInput(id) { detectTapGestures(onLongPress = { EditModeState.active = true; CardSizes.selected = id }) }) {
+    Box(modifier.pointerInput(id) { detectTapGestures(onLongPress = { if (!UiPrefs.lockLayout) { EditModeState.active = true; CardSizes.selected = id } }) }) {
         val baseDensity = LocalDensity.current
         val scale = CardSizes.scale(id)
         CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * scale, baseDensity.fontScale)) {

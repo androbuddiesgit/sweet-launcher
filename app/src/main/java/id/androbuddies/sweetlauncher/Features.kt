@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -88,8 +89,8 @@ private fun applyTheme(context: Context, border: Color, accent: Color) {
     ThemeState.border = border
     ThemeState.accent = accent
     featurePrefs(context).edit()
-        .putInt("theme_border", border.value.toInt())
-        .putInt("theme_accent", accent.value.toInt())
+        .putInt("theme_border", border.toArgb())
+        .putInt("theme_accent", accent.toArgb())
         .apply()
 }
 
@@ -499,7 +500,7 @@ fun WidgetSection() {
                                 setAppWidget(id, info)
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height((150 * CardSizes.scale("widget")).dp)
+                        modifier = Modifier.fillMaxWidth().height(150.dp)
                     )
                     if (EditModeState.active) Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { runCatching { host.deleteAppWidgetId(id) }
                                 saveIds(widgetIds - id)
