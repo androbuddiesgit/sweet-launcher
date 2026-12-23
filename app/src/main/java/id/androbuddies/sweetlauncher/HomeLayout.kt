@@ -135,7 +135,7 @@ fun HyprlandBar(onOpenSetup: () -> Unit) {
 @Composable
 private fun SmallCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF11111B).copy(alpha = UiPrefs.cardAlpha))
+        modifier = modifier.clip(RoundedCornerShape(2.dp)).background(Color(0xFF11111B).copy(alpha = UiPrefs.cardAlpha))
             .softSize().softEnter().padding(LocalAdaptiveSpec.current.cardPadding)
     ) { content() }
 }
@@ -292,8 +292,8 @@ private fun MiniButton(text: String, onClick: () -> Unit) {
 @Composable
 fun AllAppsButton(onClick: () -> Unit) {
     Box(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarBg)
-            .border(1.dp, ThemeState.accent, RoundedCornerShape(10.dp))
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(BarBg)
+            .border(1.dp, ThemeState.accent, RoundedCornerShape(2.dp))
             .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp)
     ) { BarLabel("> open an app...", color = ThemeState.accent, size = 13, bold = true) }
 }
@@ -307,8 +307,8 @@ fun SmallDock(
     onLongPress: (AppEntry) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(BarBg)
-            .border(1.dp, ThemeState.border, RoundedCornerShape(18.dp))
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(BarBg)
+            .border(1.dp, ThemeState.border, RoundedCornerShape(2.dp))
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {

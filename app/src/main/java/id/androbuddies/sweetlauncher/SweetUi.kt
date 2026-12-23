@@ -99,9 +99,9 @@ fun EditModeBar(onSetup: () -> Unit, onDone: () -> Unit, modifier: Modifier = Mo
                 Text("Mode edit", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text("Geser ikon untuk mengatur, cubit dua jari untuk Setup", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
             }
-            Text("Setup", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.25f)).clickable { onSetup() }.padding(horizontal = 12.dp, vertical = 8.dp))
+            Text("Setup", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f)).clickable { onSetup() }.padding(horizontal = 12.dp, vertical = 8.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Selesai", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF2A2A3A)).clickable { onDone() }.padding(horizontal = 12.dp, vertical = 8.dp))
+            Text("Selesai", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(2.dp)).background(Color(0xFF2A2A3A)).clickable { onDone() }.padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
 }

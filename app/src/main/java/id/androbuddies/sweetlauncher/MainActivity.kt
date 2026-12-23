@@ -515,9 +515,9 @@ private val Bad = Color(0xFFF38BA8)
 private fun TiledBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(2.dp))
             .background(Panel.copy(alpha = UiPrefs.cardAlpha))
-            .border(2.dp, Border, RoundedCornerShape(12.dp)).softSize().softEnter()
+            .border(2.dp, Border, RoundedCornerShape(2.dp)).softSize().softEnter()
             .padding(12.dp)
     ) { Box(Modifier.matchParentSize().blur(8.dp).background(PanelSoft.copy(alpha = 0.30f))); Box(Modifier.padding(12.dp)) { content() } }
 }
@@ -542,9 +542,9 @@ private fun ActionButton(text: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(2.dp))
             .background(PanelSoft)
-            .border(1.dp, Accent, RoundedCornerShape(10.dp))
+            .border(1.dp, Accent, RoundedCornerShape(2.dp))
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) { Label(text, color = Accent, bold = true) }
@@ -912,9 +912,9 @@ private fun AppMenu(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(2.dp))
                     .background(PanelSoft)
-                    .border(1.dp, Border, RoundedCornerShape(10.dp))
+                    .border(1.dp, Border, RoundedCornerShape(2.dp))
                     .padding(horizontal = 12.dp, vertical = 12.dp)
             ) {
                 BasicTextField(
@@ -994,9 +994,9 @@ private fun StatusBar(onOpenSetup: () -> Unit) {
 private fun Indicator(text: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(2.dp))
             .background(Panel.copy(alpha = 0.94f))
-            .border(1.dp, if (active) Border else TextDim, RoundedCornerShape(10.dp))
+            .border(1.dp, if (active) Border else TextDim, RoundedCornerShape(2.dp))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -1085,9 +1085,9 @@ private fun AppTile(
 ) {
     val context = LocalContext.current
     Box(
-        modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+        modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(2.dp))
             .background(Panel.copy(alpha = 0.94f))
-            .border(1.dp, Border, RoundedCornerShape(12.dp))
+            .border(1.dp, Border, RoundedCornerShape(2.dp))
             .dragReorder(onMove).softPress(
                 { launchApp(context, store, app) },
                 { onLongPress(app) }
@@ -1205,9 +1205,9 @@ private fun AppDrawer(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(2.dp))
                 .background(PanelSoft)
-                .border(1.dp, Border, RoundedCornerShape(10.dp))
+                .border(1.dp, Border, RoundedCornerShape(2.dp))
                 .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
             if (query.isEmpty()) Label("Search", color = TextDim)
@@ -1276,7 +1276,7 @@ private fun AppRow(
 ) {
     val context = LocalContext.current
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PanelSoft)
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(PanelSoft)
             .dragReorder(onMove).softPress({ launchApp(context, store, app) }, { onLongPress(app) })
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
