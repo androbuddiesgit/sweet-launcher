@@ -3,6 +3,8 @@ package id.androbuddies.sweetlauncher
 import android.content.Context
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -145,7 +147,11 @@ fun ResizableCard(id: String, modifier: Modifier = Modifier, content: @Composabl
     LaunchedEffect(Unit) { CardSizes.load(context) }
     val editing = EditModeState.active && CardSizes.selected == id
     Box(modifier.pointerInput(id) { detectTapGestures(onLongPress = { EditModeState.active = true; CardSizes.selected = id }) }) {
-        content()
+        val baseDensity = LocalDensity.current
+        val scale = CardSizes.scale(id)
+        CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * scale, baseDensity.fontScale)) {
+            content()
+        }
         if (EditModeState.active) {
             Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("S" to 0.78f, "M" to 1f, "L" to 1.24f).forEach { (label, s) ->
