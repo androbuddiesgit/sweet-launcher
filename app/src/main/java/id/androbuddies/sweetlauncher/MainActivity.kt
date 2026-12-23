@@ -89,6 +89,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -609,6 +610,17 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
                         "camera or microphone access, and nothing is requested silently.",
                     color = TextDim
                 )
+            }
+        }
+        TiledBox(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsGroupHeader("Preview", "Tema, ikon, skala dan grid saat ini")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    store.dock.take(4).forEach { pkg -> AppIcon(AppEntry(pkg.substringAfterLast('.'), pkg, ""), 44) }
+                    if (store.dock.isEmpty()) Label("Dock kosong", color = TextDim)
+                }
+                Label("grid " + UiPrefs.gridColumns + " · icon scale " + context.getSharedPreferences("sweet_launcher", 0).getFloat("icon_scale", 1f) + " · alpha " + UiPrefs.cardAlpha, color = TextDim)
+                Box(Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(2.dp)).background(BarBg).border(1.dp, ThemeState.accent, RoundedCornerShape(2.dp)).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) { Label("> open an app...", color = ThemeState.accent, size = 12, bold = true) }
             }
         }
         if (section == null) { listOf("Homescreen", "App drawer", "Widget", "Gesture", "Keamanan", "Backup").forEach { name -> ActionButton(name + "  ›") { section = name } } } else { ActionButton("← Kembali") { section = null }; Label(section ?: "", size = 18, bold = true) }
@@ -1145,7 +1157,7 @@ private fun AppDrawer(
     onClose: () -> Unit,
     onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }; val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }; LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
     var showHidden by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf<Int?>(null) }
     val counts = remember(revision) { store.counts }
@@ -1217,7 +1229,7 @@ private fun AppDrawer(
                 singleLine = true,
                 textStyle = TextStyle(color = TextMain, fontSize = 16.sp, fontFamily = FontFamily.Monospace),
                 cursorBrush = SolidColor(Accent),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus)
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

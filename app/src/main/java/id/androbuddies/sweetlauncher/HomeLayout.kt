@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -143,14 +145,14 @@ private fun SmallCard(modifier: Modifier = Modifier, content: @Composable () -> 
 /** Two-column cards: neofetch + notes | date + media visualizer. */
 @Composable
 fun TwoColumnCards(appCount: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             NeofetchCard(appCount)
             if (!UiPrefs.hideNotes) NotesCard()
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DateCard()
-            if (!UiPrefs.hideMedia) MediaVisualizerCard()
+            if (!UiPrefs.hideMedia) Box(Modifier.weight(1f)) { MediaVisualizerCard() }
         }
     }
 }
