@@ -59,7 +59,7 @@ import java.util.Locale
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
-private // Top bar: workspace + gear only (no duplicate clock/battery/wifi)
+// Top bar: workspace + gear only (no duplicate clock/battery/wifi)
 val BarBg: Color get() = Color(0xFF11111B).copy(alpha = UiPrefs.cardAlpha)
 private val CardBgUnused: Color get() = Color(0xFF11111B).copy(alpha = UiPrefs.cardAlpha)
 private val TextMain2 = Color(0xFFCDD6F4)
