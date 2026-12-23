@@ -500,6 +500,7 @@ private fun lockScreen(context: Context) {
 
 /** Swipe-down gesture: expand the notification shade (best effort). */
 private fun expandNotifications(context: Context) {
+    if (LockAccessibilityService.notifications()) return
     runCatching {
         val statusBar = context.getSystemService("statusbar") ?: return
         val method = statusBar.javaClass.getMethod("expandNotificationsPanel")

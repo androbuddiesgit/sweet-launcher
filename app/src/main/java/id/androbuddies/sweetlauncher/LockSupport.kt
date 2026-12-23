@@ -99,6 +99,13 @@ class LockAccessibilityService : AccessibilityService() {
                 service.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
             }.getOrDefault(false)
         }
+
+        fun notifications(): Boolean {
+            val service = instance ?: return false
+            return runCatching {
+                service.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            }.getOrDefault(false)
+        }
     }
 }
 
