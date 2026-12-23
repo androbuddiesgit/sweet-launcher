@@ -145,14 +145,14 @@ private fun SmallCard(modifier: Modifier = Modifier, content: @Composable () -> 
 /** Two-column cards: neofetch + notes | date + media visualizer. */
 @Composable
 fun TwoColumnCards(appCount: Int) {
-    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             NeofetchCard(appCount)
             if (!UiPrefs.hideNotes) NotesCard()
         }
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DateCard()
-            if (!UiPrefs.hideMedia) Box(Modifier.weight(1f)) { MediaVisualizerCard() }
+            if (!UiPrefs.hideMedia) MediaVisualizerCard()
         }
     }
 }
