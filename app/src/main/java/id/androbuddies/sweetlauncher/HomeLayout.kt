@@ -166,8 +166,26 @@ private fun NeofetchCard(appCount: Int) {
             BarLabel("device  " + Build.MODEL, size = 11)
             BarLabel("android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")", size = 11)
             BarLabel("apps    $appCount", size = 11)
-            BarLabel("ws      " + WorkspaceState.page + " / 4", size = 11)
+            BarLabel("ws      " + WorkspaceState.page + " / 5", size = 11)
             BarLabel("shell   sweet-launcher", size = 11)
+            val context = LocalContext.current
+            val battery = remember {
+                val intent = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                val level = intent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = intent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+                if (level >= 0 && scale > 0) (level * 100 / scale).toString() + "%" else "?"
+            }
+            val mem = remember {
+                val am = context.getSystemService(android.app.ActivityManager::class.java)
+                val info = android.app.ActivityManager.MemoryInfo(); am?.getMemoryInfo(info)
+                val used = (info.totalMem - info.availMem) / 1073741824.0
+                val total = info.totalMem / 1073741824.0
+                String.format(java.util.Locale.US, "%.1f / %.1f GiB", used, total)
+            }
+            val uptimeH = android.os.SystemClock.elapsedRealtime() / 3600000
+            BarLabel("battery " + battery, size = 11)
+            BarLabel("memory  " + mem, size = 11)
+            BarLabel("uptime  " + uptimeH + "h", size = 11)
         }
     }
 }

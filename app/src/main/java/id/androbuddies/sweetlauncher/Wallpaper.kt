@@ -116,6 +116,8 @@ private fun rnd(seed: Int): Float {
 
 @Composable
 private fun ForestWallpaper() {
+    val accent = ThemeState.accent
+    val border = ThemeState.border
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -131,6 +133,8 @@ private fun ForestWallpaper() {
                 )
             )
         )
+        drawRect(accent.copy(alpha = 0.16f))
+        drawRect(border.copy(alpha = 0.10f))
         val sun = Offset(w * 0.72f, h * 0.18f)
         // Sun glow (layered radial gradients, no blur filter needed).
         drawCircle(
