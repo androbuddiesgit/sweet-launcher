@@ -826,18 +826,18 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (isOneHandMode(context)) Spacer(Modifier.weight(0.18f))
-                HyprlandBar(onOpenSetup)
+                Box(Modifier.enterAnim(0)) { HyprlandBar(onOpenSetup) }
 Spacer(Modifier.weight(0.35f))
-                ResizableCard("media", Modifier.fillMaxWidth().heightIn(min = 132.dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalTypingEnabled provides true) { TwoColumnCards(apps.size) }
+                ResizableCard("media", Modifier.enterAnim(70).fillMaxWidth().heightIn(min = 132.dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalTypingEnabled provides true) { TwoColumnCards(apps.size) }
                 }
 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Column(Modifier.weight(1f)) { ResizableCard("widget", Modifier.fillMaxWidth()) { Box(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())) { WidgetSection() } } }
-                    Column(Modifier.weight(1f)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }, onChanged = { revision++ }) }
+                    Column(Modifier.weight(1f)) { ResizableCard("widget", Modifier.enterAnim(140).fillMaxWidth()) { Box(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())) { WidgetSection() } } }
+                    Column(Modifier.weight(1f).enterAnim(210)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }, onChanged = { revision++ }) }
                 }
                 FolderSection(apps, renames, store) { menuApp = it }
                 Spacer(Modifier.weight(0.65f))
-AllAppsButton { drawerOpen = true }; if (EditModeState.active) EditModeBar(onSetup = { EditModeState.active = false; onOpenSetup() }, onDone = { EditModeState.active = false })
-                SmallDock(dockApps, renames, store, onLongPress = { menuApp = it })
+Box(Modifier.enterAnim(280)) { AllAppsButton { drawerOpen = true } }; if (EditModeState.active) EditModeBar(onSetup = { EditModeState.active = false; onOpenSetup() }, onDone = { EditModeState.active = false })
+                Box(Modifier.enterAnim(350)) { SmallDock(dockApps, renames, store, onLongPress = { menuApp = it }) }
                 Spacer(Modifier.height(8.dp))
             }
         }

@@ -30,6 +30,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 
 object EditModeState { var active by mutableStateOf(false) }
 
@@ -169,4 +174,14 @@ fun ResizableCard(id: String, modifier: Modifier = Modifier, content: @Composabl
             }
         }
     }
+}
+
+@Composable
+fun Modifier.enterAnim(delayMs: Int = 0): Modifier {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(delayMs.toLong()); shown = true }
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(420), label = "enterAlpha")
+    val offset by animateFloatAsState(if (shown) 0f else 46f, spring(dampingRatio = 0.72f, stiffness = 260f), label = "enterOffset")
+    val scale by animateFloatAsState(if (shown) 1f else 0.94f, spring(dampingRatio = 0.72f, stiffness = 260f), label = "enterScale")
+    return this.graphicsLayer { this.alpha = alpha; translationY = offset; scaleX = scale; scaleY = scale }
 }
