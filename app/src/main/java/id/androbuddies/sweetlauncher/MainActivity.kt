@@ -339,6 +339,18 @@ class LauncherStore(private val prefs: SharedPreferences) {
         put("lock_layout", prefs.getBoolean("lock_layout", false))
         put("gesture_down", prefs.getString("gesture_down", "notifications") ?: "notifications")
         put("icon_scale", prefs.getFloat("icon_scale", 1f).toDouble())
+        put("all_prefs", JSONObject().apply {
+            for ((k, v) in prefs.all) {
+                if (k.contains("pin", true)) continue
+                when (v) {
+                    is String -> put(k, v)
+                    is Boolean -> put(k, v)
+                    is Int -> put(k, v)
+                    is Long -> put(k, v)
+                    is Float -> put(k, v.toDouble())
+                }
+            }
+        })
     }.toString(2)
 
     fun importJson(text: String): Boolean = runCatching {
@@ -367,6 +379,22 @@ class LauncherStore(private val prefs: SharedPreferences) {
             .putString("gesture_down", root.optString("gesture_down", "notifications"))
             .putFloat("icon_scale", root.optDouble("icon_scale", 1.0).toFloat())
             .apply()
+        root.optJSONObject("all_prefs")?.let { all ->
+            val e = prefs.edit()
+            val keys = all.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                if (k.contains("pin", true)) continue
+                when (val v = all.opt(k)) {
+                    is String -> e.putString(k, v)
+                    is Boolean -> e.putBoolean(k, v)
+                    is Int -> e.putInt(k, v)
+                    is Long -> e.putLong(k, v)
+                    is Double -> e.putFloat(k, v.toFloat())
+                }
+            }
+            e.apply()
+        }
         IconCache.invalidate()
         true
     }.getOrDefault(false)
