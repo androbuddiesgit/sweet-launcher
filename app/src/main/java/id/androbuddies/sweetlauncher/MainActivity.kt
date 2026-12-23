@@ -864,7 +864,7 @@ private fun Dock(
             
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 apps.take(4).forEach { app ->
-                    AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = true, onMove = { dir -> if (!UiPrefs.lockLayout) { store.moveApp(app.packageName, dir); onChanged() } })
+                    AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = true, onMove = { dir -> if (!UiPrefs.lockLayout) { store.moveApp(app.packageName, dir) } })
                 }
                 repeat((4 - apps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f).aspectRatio(1f)) }
             }
