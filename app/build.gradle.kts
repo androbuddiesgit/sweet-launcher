@@ -12,8 +12,8 @@ android {
         applicationId = "id.androbuddies.sweetlauncher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.25"
+        versionCode = 27
+        versionName = "1.26"
         vectorDrawables { useSupportLibrary = true }
     }
 
