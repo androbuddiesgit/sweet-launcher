@@ -83,7 +83,7 @@ fun WallpaperBackground() {
                 ForestWallpaper()
             }
         }
-        else -> ForestWallpaper()
+        else -> { ForestWallpaper(); ThemeSceneWallpaper() }
     }
 }
 
@@ -252,4 +252,84 @@ private fun DrawScope.drawHillLayer(baseY: Float, amp: Float, color: Color, seed
         close()
     }
     drawPath(path, color)
+}
+
+/** Distinct code-drawn scene per Omarchy theme preset (index matches cycleTheme). */
+@Composable
+fun ThemeSceneWallpaper() {
+    val context = LocalContext.current
+    val index = context.getSharedPreferences("sweet_launcher", Context.MODE_PRIVATE).getInt("theme_index", 0)
+    val accent = ThemeState.accent
+    val border = ThemeState.border
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width; val h = size.height
+        when (index) {
+            5 -> { // Tokyo Night: city blocks + moon
+                drawRect(Color(0xFF1A1B26))
+                drawCircle(Color(0xFFC0CAF5), w * 0.09f, Offset(w * 0.78f, h * 0.16f))
+                for (i in 0 until 9) {
+                    val bw = w * (0.08f + rnd(i * 3 + 1) * 0.08f)
+                    val bh = h * (0.25f + rnd(i * 5 + 2) * 0.45f)
+                    val x = w * i / 9f
+                    drawRect(Color(0xFF24283B), Offset(x, h - bh), Size(bw, bh))
+                    for (r in 0 until 8) for (c in 0 until 3) {
+                        if (rnd(i * 100 + r * 10 + c) > 0.55f)
+                            drawRect(accent, Offset(x + bw * (0.15f + c * 0.3f), h - bh + bh * (0.08f + r * 0.11f)), Size(bw * 0.14f, bh * 0.05f))
+                    }
+                }
+            }
+            6 -> { // Catppuccin: pastel hills + stars
+                drawRect(Color(0xFF1E1E2E))
+                for (i in 0 until 70) drawCircle(Color(0xFFCDD6F4), 2.5f, Offset(rnd(i * 7) * w, rnd(i * 13) * h * 0.55f))
+                drawCircle(Color(0xFFF5C2E7), w * 0.11f, Offset(w * 0.24f, h * 0.2f))
+                drawHillLayer(h * 0.62f, h * 0.06f, Color(0xFF313244), 41)
+                drawHillLayer(h * 0.78f, h * 0.05f, Color(0xFF45475A), 53)
+            }
+            7 -> { // Gruvbox: retro sun stripes
+                drawRect(Color(0xFF282828))
+                for (i in 0 until 6) {
+                    drawRect(listOf(Color(0xFFCC241D), Color(0xFFD65D0E), Color(0xFFD79921), Color(0xFF98971A), Color(0xFF458588), Color(0xFFB16286))[i],
+                        Offset(0f, h * (0.52f + i * 0.07f)), Size(w, h * 0.045f))
+                }
+                drawCircle(Color(0xFFFABD2F), w * 0.2f, Offset(w * 0.5f, h * 0.38f))
+                drawHillLayer(h * 0.9f, h * 0.04f, Color(0xFF1D2021), 67)
+            }
+            8 -> { // Nord: aurora bands + snow hills
+                drawRect(Color(0xFF2E3440))
+                for (i in 0 until 60) drawCircle(Color(0xFFECEFF4), 2f, Offset(rnd(i * 11) * w, rnd(i * 17) * h * 0.5f))
+                for (b in 0 until 3) {
+                    val path = Path().apply {
+                        moveTo(0f, h * (0.18f + b * 0.09f))
+                        for (x in 0..10) lineTo(w * x / 10f, h * (0.18f + b * 0.09f) + kotlin.math.sin(x * 0.9f + b) * h * 0.05f)
+                        lineTo(w, h * (0.3f + b * 0.09f)); lineTo(0f, h * (0.3f + b * 0.09f)); close()
+                    }
+                    drawPath(path, listOf(Color(0x6688C0D0), Color(0x55A3BE8C), Color(0x44B48EAD))[b])
+                }
+                drawHillLayer(h * 0.8f, h * 0.05f, Color(0xFFD8DEE9), 71)
+            }
+            9 -> { // Rose Pine: dawn arcs
+                drawRect(Color(0xFF191724))
+                for (i in 5 downTo 1) drawCircle(listOf(Color(0xFFEB6F92), Color(0xFFF6C177), Color(0xFFEBBCBA), Color(0xFF9CCFD8), Color(0xFFC4A7E7))[i - 1].copy(alpha = 0.5f), w * 0.13f * i, Offset(w * 0.5f, h * 0.72f))
+                drawHillLayer(h * 0.82f, h * 0.04f, Color(0xFF26233A), 83)
+            }
+            10 -> { // Kanagawa: wave arcs
+                drawRect(Color(0xFF1F1F28))
+                drawCircle(Color(0xFFE6C384), w * 0.1f, Offset(w * 0.76f, h * 0.18f))
+                for (row in 0 until 7) for (col in 0 until 5) {
+                    drawArc(border, 180f, 180f, false, Offset(w * (col * 0.24f - 0.08f), h * (0.45f + row * 0.075f)), Size(w * 0.3f, h * 0.12f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f))
+                }
+            }
+            11 -> { // Everforest: layered pines
+                drawRect(Color(0xFF2D353B))
+                drawCircle(Color(0xFFDBBC7F), w * 0.09f, Offset(w * 0.72f, h * 0.16f))
+                drawHillLayer(h * 0.6f, h * 0.05f, Color(0xFF475258), 97)
+                for (i in 0 until 12) {
+                    val x = w * (i / 11f); val top = h * (0.45f + rnd(i * 3) * 0.25f)
+                    val path = Path().apply { moveTo(x, top); lineTo(x - w * 0.06f, h); lineTo(x + w * 0.06f, h); close() }
+                    drawPath(path, Color(0xFFA7C080).copy(alpha = 0.75f))
+                }
+            }
+            else -> { drawRect(accent.copy(alpha = 0.12f)) }
+        }
+    }
 }
