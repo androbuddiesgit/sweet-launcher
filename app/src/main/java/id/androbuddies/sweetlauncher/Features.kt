@@ -490,7 +490,7 @@ fun WidgetSection() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FeatureLabel("Widget unavailable", color = Color(0xFFA6ADC8))
-                    if (EditModeState.active) FeatureLabel("remove", color = Color(0xFFF38BA8), bold = true)
+                    if (EditModeState.active) Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { runCatching { host.deleteAppWidgetId(id) }; saveIds(widgetIds - id) }.padding(horizontal = 8.dp, vertical = 4.dp)) { FeatureLabel("remove", color = Color(0xFFF38BA8), bold = true) }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

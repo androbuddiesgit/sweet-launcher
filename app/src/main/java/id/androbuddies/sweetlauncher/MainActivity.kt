@@ -79,6 +79,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -179,6 +180,11 @@ class MediaNotificationListener : NotificationListenerService() {
         _badges.value = emptyMap()
     }
 
+    private val mediaCallback = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) = refresh()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = refresh()
+        override fun onSessionDestroyed() = refresh()
+    }
     private fun refresh() {
         runCatching {
             _badges.value = activeNotifications
@@ -193,6 +199,10 @@ class MediaNotificationListener : NotificationListenerService() {
             val active = sessions.firstOrNull {
                 it.playbackState?.state == PlaybackState.STATE_PLAYING
             } ?: sessions.firstOrNull()
+            if (controller !== active) {
+                controller?.unregisterCallback(mediaCallback)
+                active?.registerCallback(mediaCallback)
+            }
             controller = active
             val meta = active?.metadata
             _media.value = if (active == null || meta == null) null else MediaInfo(
@@ -320,6 +330,7 @@ class LauncherStore(private val prefs: SharedPreferences) {
 
     fun importJson(text: String): Boolean = runCatching {
         val root = JSONObject(text)
+        if (root.optString("app") != "SweetLauncher") return@runCatching false
         fun array(key: String): List<String> {
             val arr = root.optJSONArray(key) ?: return emptyList()
             return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
@@ -531,9 +542,9 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         backupMessage = if (uri == null) "Backup cancelled." else runCatching {
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(store.exportJson().toByteArray(Charsets.UTF_8))
-            }
+            val stream = context.contentResolver.openOutputStream(uri)
+                ?: return@runCatching "Backup failed."
+            stream.use { out -> out.write(store.exportJson().toByteArray(Charsets.UTF_8)) }
             "Backup saved."
         }.getOrDefault("Backup failed.")
     }
@@ -646,15 +657,15 @@ if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
                 )
             }
         }
-        if (section == "Keamanan" || section == "Backup") TiledBox(Modifier.fillMaxWidth()) {
+        if (section == "Backup") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                 if (section == "Keamanan") PinSetupCard(); if (section == "Backup") SettingsGroupHeader("Backup", "Ekspor dan impor pengaturan JSON"); Label("6. Backup / restore (JSON)", bold = true)
+                 SettingsGroupHeader("Backup", "Ekspor dan impor pengaturan JSON"); Label("6. Backup / restore (JSON)", bold = true)
                 Label(
                     "Exports pinned favorites, hidden apps, dock, renames and " +
                         "launch counts to a JSON file you choose.",
                     color = TextDim
                 )
-                if (section == "Backup" && backupMessage.isNotEmpty()) Label(backupMessage, color = Accent)
+                if (backupMessage.isNotEmpty()) Label(backupMessage, color = Accent)
                 ActionButton("Export backup JSON") {
                     exportLauncher.launch("sweet-launcher-backup.json")
                 }
@@ -663,7 +674,8 @@ if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
                 }
             }
         }
-        TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("7. Wallpaper", bold = true); Label("Default is the built-in SweetLauncher forest sunlight wallpaper, drawn in code - it is the background when no system wallpaper is set. You can switch to your system wallpaper, or pick any image from your gallery.", color = TextDim); if (wallpaperMessage.isNotEmpty()) Label(wallpaperMessage, color = Accent); ActionButton("Use default forest wallpaper") { setWallpaperMode(context, "forest"); wallpaperMessage = "Default forest wallpaper set." }; ActionButton("Use system wallpaper") { setWallpaperMode(context, "system"); wallpaperMessage = "System wallpaper will show through." }; ActionButton("Choose wallpaper from gallery") { galleryLauncher.launch(arrayOf("image/*")) } } }; TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("8. Look and layout", bold = true); Label("Theme colors, icon pack and shape, grid size, dock labels, and one-hand mode. Drag after long-press to reorder dock/favorites; long-press an app to add it to a folder.", color = TextDim); ActionButton("Cycle theme colors") { wallpaperMessage = cycleTheme(context) }; ActionButton("Theme colors from gallery wallpaper") { wallpaperMessage = themeFromWallpaper(context) }; ActionButton("Cycle icon shape") { wallpaperMessage = cycleIconShape(context) }; ActionButton("Cycle icon pack") { wallpaperMessage = cycleIconPack(context) }; ActionButton("Cycle workspace grid size") { wallpaperMessage = cycleGridColumns(context) }; ActionButton("Toggle dock labels") { wallpaperMessage = toggleDockLabels(context) }; ActionButton("Toggle one-hand mode") { wallpaperMessage = toggleOneHandMode(context) }; ActionButton(if (UiPrefs.hideMedia) "Show media card" else "Hide media card") { UiPrefs.hideMedia = !UiPrefs.hideMedia; UiPrefs.save(context); wallpaperMessage = "Media card " + if (UiPrefs.hideMedia) "hidden" else "shown" }; ActionButton(if (UiPrefs.hideNotes) "Show notes card" else "Hide notes card") { UiPrefs.hideNotes = !UiPrefs.hideNotes; UiPrefs.save(context); wallpaperMessage = "Notes card " + if (UiPrefs.hideNotes) "hidden" else "shown" }; ActionButton(if (UiPrefs.lockLayout) "Unlock layout" else "Lock layout") { UiPrefs.lockLayout = !UiPrefs.lockLayout; UiPrefs.save(context); wallpaperMessage = "Layout " + if (UiPrefs.lockLayout) "locked" else "unlocked" }; ActionButton("Card opacity: " + (UiPrefs.cardAlpha * 100).toInt() + "%") { UiPrefs.cardAlpha = if (UiPrefs.cardAlpha > 0.9f) 0.78f else if (UiPrefs.cardAlpha > 0.7f) 0.62f else 0.96f; UiPrefs.save(context); wallpaperMessage = "Card opacity " + (UiPrefs.cardAlpha * 100).toInt() + "%" }; ActionButton("Workspace name: " + UiPrefs.workspaceName(context, WorkspaceState.page)) { val names = listOf("home", "work", "media", "dev", "play"); val cur = UiPrefs.workspaceName(context, WorkspaceState.page); val next = names[(names.indexOf(cur) + 1).mod(names.size)]; context.getSharedPreferences("sweet_launcher", 0).edit().putString("workspace_name_" + WorkspaceState.page, next).apply(); wallpaperMessage = "Workspace: " + next } } }; ActionButton("Continue to SweetLauncher") { onDone() }
+        if (section == "Keamanan") PinSetupCard()
+        if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("7. Wallpaper", bold = true); Label("Default is the built-in SweetLauncher forest sunlight wallpaper, drawn in code - it is the background when no system wallpaper is set. You can switch to your system wallpaper, or pick any image from your gallery.", color = TextDim); if (wallpaperMessage.isNotEmpty()) Label(wallpaperMessage, color = Accent); ActionButton("Use default forest wallpaper") { setWallpaperMode(context, "forest"); wallpaperMessage = "Default forest wallpaper set." }; ActionButton("Use system wallpaper") { setWallpaperMode(context, "system"); wallpaperMessage = "System wallpaper will show through." }; ActionButton("Choose wallpaper from gallery") { galleryLauncher.launch(arrayOf("image/*")) } } }; if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("8. Look and layout", bold = true); Label("Theme colors, icon pack and shape, grid size, dock labels, and one-hand mode. Drag after long-press to reorder dock/favorites; long-press an app to add it to a folder.", color = TextDim); ActionButton("Cycle theme colors") { wallpaperMessage = cycleTheme(context) }; ActionButton("Theme colors from gallery wallpaper") { wallpaperMessage = themeFromWallpaper(context) }; ActionButton("Cycle icon shape") { wallpaperMessage = cycleIconShape(context) }; ActionButton("Cycle icon pack") { wallpaperMessage = cycleIconPack(context) }; ActionButton("Cycle workspace grid size") { wallpaperMessage = cycleGridColumns(context) }; ActionButton("Toggle dock labels") { wallpaperMessage = toggleDockLabels(context) }; ActionButton("Toggle one-hand mode") { wallpaperMessage = toggleOneHandMode(context) }; ActionButton(if (UiPrefs.hideMedia) "Show media card" else "Hide media card") { UiPrefs.hideMedia = !UiPrefs.hideMedia; UiPrefs.save(context); wallpaperMessage = "Media card " + if (UiPrefs.hideMedia) "hidden" else "shown" }; ActionButton(if (UiPrefs.hideNotes) "Show notes card" else "Hide notes card") { UiPrefs.hideNotes = !UiPrefs.hideNotes; UiPrefs.save(context); wallpaperMessage = "Notes card " + if (UiPrefs.hideNotes) "hidden" else "shown" }; ActionButton(if (UiPrefs.lockLayout) "Unlock layout" else "Lock layout") { UiPrefs.lockLayout = !UiPrefs.lockLayout; UiPrefs.save(context); wallpaperMessage = "Layout " + if (UiPrefs.lockLayout) "locked" else "unlocked" }; ActionButton("Card opacity: " + (UiPrefs.cardAlpha * 100).toInt() + "%") { UiPrefs.cardAlpha = if (UiPrefs.cardAlpha > 0.9f) 0.78f else if (UiPrefs.cardAlpha > 0.7f) 0.62f else 0.96f; UiPrefs.save(context); wallpaperMessage = "Card opacity " + (UiPrefs.cardAlpha * 100).toInt() + "%" }; ActionButton("Workspace name: " + UiPrefs.workspaceName(context, WorkspaceState.page)) { val names = listOf("home", "work", "media", "dev", "play"); val cur = UiPrefs.workspaceName(context, WorkspaceState.page); val next = names[(names.indexOf(cur) + 1).mod(names.size)]; context.getSharedPreferences("sweet_launcher", 0).edit().putString("workspace_name_" + WorkspaceState.page, next).apply(); wallpaperMessage = "Workspace: " + next } } }; ActionButton("Continue to SweetLauncher") { onDone() }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -692,16 +704,29 @@ fun SweetLauncherApp() {
 @Composable
 private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
     val context = LocalContext.current
-    val apps by produceState(initialValue = emptyList<AppEntry>()) { value = loadApps(context) }
+    var packageRevision by remember { mutableStateOf(0) }
+    DisposableEffect(context) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context?, i: Intent?) { packageRevision++; IconCache.invalidate() }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED); addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        context.registerReceiver(receiver, filter)
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    val apps by produceState(initialValue = emptyList<AppEntry>(), packageRevision) { value = loadApps(context) }
     var drawerOpen by remember { mutableStateOf(false) }; var drawerDrag by remember { mutableStateOf<Float>(0f) }; var downDrag by remember { mutableStateOf<Float>(0f) }
     var menuApp by remember { mutableStateOf<AppEntry?>(null) }
     var revision by remember { mutableStateOf(0) }
     val renames = remember(revision) { store.renames }
     val workspacePage = WorkspaceState.page; val pinnedApps = remember(apps, revision, workspacePage) {
-        store.pinned.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }.chunked(20).getOrElse(workspacePage - 1) { emptyList() }
+        store.pinned.filter { it !in store.hidden }.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }.chunked(20).getOrElse(workspacePage - 1) { emptyList() }
     }
     val dockApps = remember(apps, revision) {
-        val chosen = store.dock.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+        val chosen = store.dock.filter { it !in store.hidden }.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
         if (chosen.isNotEmpty()) chosen else apps.take(4)
     }
     LaunchedEffect(drawerOpen, menuApp) { applyImmersive(context as ComponentActivity); delay(350); applyImmersive(context as ComponentActivity) }; BackHandler(enabled = EditModeState.active && !drawerOpen && menuApp == null) { EditModeState.active = false }
@@ -1102,7 +1127,7 @@ private fun AppDrawer(
     val visible = remember(apps, hidden, showHidden) {
         apps.filter { showHidden || it.packageName !in hidden }
     }
-    val filtered = remember(visible, query, counts) {
+    val filtered = remember(visible, query, counts, renames) {
         val matched = if (query.isBlank()) visible else visible.filter {
             display(it).contains(query, ignoreCase = true) ||
                 it.label.contains(query, ignoreCase = true) ||
