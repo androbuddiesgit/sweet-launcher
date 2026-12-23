@@ -223,14 +223,20 @@ class MediaNotificationListener : NotificationListenerService() {
 /** Lazy in-memory icon cache: icons load on demand, off the main thread. */
 object IconCache {
     private val cache = LruCache<String, ImageBitmap>(256)
+    private val _generation = MutableStateFlow(0)
+    val generation: StateFlow<Int> = _generation
+    fun invalidate() { cache.evictAll(); _generation.value++ }
     suspend fun load(context: Context, app: AppEntry): ImageBitmap? {
-        cache.get(app.packageName)?.let { return it }
+        val pack = context.getSharedPreferences("sweet_launcher", Context.MODE_PRIVATE)
+            .getString("icon_pack", "") ?: ""
+        val key = pack + ":" + app.packageName
+        cache.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching {
                 val drawable = loadIconPackDrawable(context, app) ?: context.packageManager.getActivityIcon(
                     ComponentName(app.packageName, app.className)
                 )
-                drawable.toImageBitmap(96).also { cache.put(app.packageName, it) }
+                drawable.toImageBitmap(96).also { cache.put(key, it) }
             }.getOrNull()
         }
     }
@@ -1045,7 +1051,8 @@ private fun AppTile(
 fun AppIcon(app: AppEntry, sizeDp: Int) {
     val context = LocalContext.current
     val badges by MediaNotificationListener.badges.collectAsState()
-    val icon by produceState<ImageBitmap?>(initialValue = null, app.packageName) {
+    val generation by IconCache.generation.collectAsState()
+    val icon by produceState<ImageBitmap?>(initialValue = null, app.packageName, generation) {
         value = IconCache.load(context, app)
     }
     Box(modifier = Modifier.size(sizeDp.dp)) {

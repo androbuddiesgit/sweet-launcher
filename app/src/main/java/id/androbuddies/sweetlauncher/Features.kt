@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -182,17 +183,17 @@ fun cycleIconPack(context: Context): String {
     val packs = detectedIconPacks(context)
     val prefs = featurePrefs(context)
     if (packs.isEmpty()) {
-        prefs.edit().remove("icon_pack").apply()
+        prefs.edit().remove("icon_pack").apply(); IconCache.invalidate()
         return "No icon pack found on this device; using system icons."
     }
     val current = prefs.getString("icon_pack", null)
     val index = packs.indexOfFirst { it.first == current }
     return if (index == packs.lastIndex) {
-        prefs.edit().remove("icon_pack").apply()
+        prefs.edit().remove("icon_pack").apply(); IconCache.invalidate()
         "Icon pack: none (system icons)"
     } else {
         val next = packs[index + 1]
-        prefs.edit().putString("icon_pack", next.first).apply()
+        prefs.edit().putString("icon_pack", next.first).apply(); IconCache.invalidate()
         "Icon pack: " + next.second
     }
 }
@@ -368,7 +369,8 @@ private fun MiniAppTile(
     onLongPress: (AppEntry) -> Unit
 ) {
     val context = LocalContext.current
-    val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, app.packageName) {
+    val generation by IconCache.generation.collectAsState()
+    val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, app.packageName, generation) {
         value = IconCache.load(context, app)
     }
     Box(
