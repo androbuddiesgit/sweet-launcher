@@ -619,7 +619,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
                     store.dock.take(4).forEach { pkg -> AppIcon(AppEntry(pkg.substringAfterLast('.'), pkg, ""), 44) }
                     if (store.dock.isEmpty()) Label("Dock kosong", color = TextDim)
                 }
-                Label("grid " + UiPrefs.gridColumns + " · icon scale " + context.getSharedPreferences("sweet_launcher", 0).getFloat("icon_scale", 1f) + " · alpha " + UiPrefs.cardAlpha, color = TextDim)
+                Label("grid " + gridColumns(context) + " · icon scale " + context.getSharedPreferences("sweet_launcher", 0).getFloat("icon_scale", 1f) + " · alpha " + UiPrefs.cardAlpha, color = TextDim)
                 Box(Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(2.dp)).background(BarBg).border(1.dp, ThemeState.accent, RoundedCornerShape(2.dp)).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) { Label("> open an app...", color = ThemeState.accent, size = 12, bold = true) }
             }
         }
