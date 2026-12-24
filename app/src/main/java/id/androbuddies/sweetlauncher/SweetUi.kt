@@ -62,25 +62,26 @@ object HomeMenuState {
 fun Modifier.homeLongPress(enabled: Boolean = true, onLongPress: () -> Unit): Modifier =
     if (!enabled) this else pointerInput(Unit) {
         val slop = viewConfiguration.touchSlop
-        awaitPointerEventScope {
-            while (true) {
-                val downEvent = awaitPointerEvent(PointerEventPass.Initial)
-                val down = downEvent.changes.firstOrNull { it.changedToDown() } ?: continue
-                val id = down.id
-                val start = down.position
-                val held = kotlinx.coroutines.withTimeoutOrNull(550L) {
-                    var cancelled = false
-                    while (!cancelled) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.changes.count { it.pressed } > 1) cancelled = true
-                        val change = event.changes.firstOrNull { it.id == id }
-                        if (change == null || !change.pressed) cancelled = true
-                        else if ((change.position - start).getDistance() > slop) cancelled = true
-                    }
-                    false
+        while (true) {
+            // AwaitPointerEventScope is a restricted scope: withTimeoutOrNull
+            // cannot run inside it, so each event is awaited in a fresh
+            // scope from here (PointerInputScope, unrestricted).
+            val downEvent = awaitPointerEventScope { awaitPointerEvent(PointerEventPass.Initial) }
+            val down = downEvent.changes.firstOrNull { it.changedToDown() } ?: continue
+            val id = down.id
+            val start = down.position
+            val held = kotlinx.coroutines.withTimeoutOrNull(550L) {
+                var cancelled = false
+                while (!cancelled) {
+                    val event = awaitPointerEventScope { awaitPointerEvent(PointerEventPass.Initial) }
+                    if (event.changes.count { it.pressed } > 1) cancelled = true
+                    val change = event.changes.firstOrNull { it.id == id }
+                    if (change == null || !change.pressed) cancelled = true
+                    else if ((change.position - start).getDistance() > slop) cancelled = true
                 }
-                if (held == null) onLongPress()
+                false
             }
+            if (held == null) onLongPress()
         }
     }
 
