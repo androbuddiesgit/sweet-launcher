@@ -68,6 +68,23 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import android.app.ActivityManager
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.StatFs
+import android.os.SystemClock
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -314,7 +331,42 @@ object WorkspaceConfig {
     }
 
     fun bump() { revision++ }
+
+    // Built-in widget card models, chosen per workspace (ws_widget_model_<page>).
+    // "none" keeps the old behaviour: real Android widgets only. A chosen model
+    // renders above the Android widgets, which stay available either way.
+    val widgetModels = listOf(
+        "none" to "Android widgets only",
+        "digital" to "Digital clock",
+        "analog" to "Analog clock",
+        "calendar" to "Mini calendar",
+        "battery" to "Battery + system",
+        "weather" to "Weather (no source)",
+        "shortcuts" to "App shortcuts",
+    )
+
+    fun widgetModel(context: Context, page: Int): String {
+        val stored = featurePrefs(context).getString("ws_widget_model_" + page, "none") ?: "none"
+        return if (widgetModels.any { it.first == stored }) stored else "none"
+    }
+
+    fun widgetModelLabel(context: Context, page: Int): String =
+        widgetModels.first { it.first == widgetModel(context, page) }.second
+
+    /** Cycle to the next model; returns its label. Also turns the widget card
+     *  on so the choice is immediately visible on that workspace. */
+    fun cycleWidgetModel(context: Context, page: Int): String {
+        val index = widgetModels.indexOfFirst { it.first == widgetModel(context, page) }
+        val next = widgetModels[(index + 1) % widgetModels.size]
+        featurePrefs(context).edit().putString("ws_widget_model_" + page, next.first).apply()
+        if (next.first != "none") setCard(context, page, "widget", true) else revision++
+        return next.second
+    }
 }
+
+/** Home add-menu request to open the Android widget picker for a page.
+ *  Consumed by WidgetSection once composed (widget card may need turning on). */
+object WidgetAddRequest { var pendingPage by mutableStateOf<Int?>(null) }
 
 /** Setup section: cards per workspace (active value shown on each toggle),
  *  add workspace, delete workspace with confirmation. */
@@ -326,22 +378,15 @@ fun WorkspaceCardsSettings(store: LauncherStore) {
     var confirmDelete by remember { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FeatureLabel("Workspaces & cards per workspace", color = ThemeState.accent, bold = true)
+        FeatureLabel("Workspaces", color = ThemeState.accent, bold = true)
         FeatureLabel(
-            "Each workspace has its own cards. Current: $count workspace(s). " +
+            "Current: $count workspace(s). Cards and the built-in widget model are set " +
+                "per workspace from the homescreen: long-press empty space or a card. " +
                 "Deleting a workspace removes its pinned apps, cards and widgets; later workspaces shift down.",
             color = Color(0xFFA6ADC8), size = 12
         )
         if (message.isNotEmpty()) FeatureLabel(message, color = ThemeState.accent, size = 12, bold = true)
         for (page in 1..count) {
-            val cards = remember(revision, page) { WorkspaceConfig.cards(context, page) }
-            FeatureLabel("Workspace $page cards:", bold = true)
-            WorkspaceConfig.allCards.forEach { card ->
-                val on = card in cards
-                FeatureButton("$card: " + if (on) "ON" else "OFF", color = if (on) ThemeState.accent else Color(0xFFA6ADC8)) {
-                    WorkspaceConfig.setCard(context, page, card, !on)
-                }
-            }
             if (confirmDelete == page) {
                 FeatureLabel(
                     "Delete workspace $page? Its pinned apps, card setup and widgets are removed. This cannot be undone.",
@@ -372,6 +417,314 @@ fun WorkspaceCardsSettings(store: LauncherStore) {
         ) {
             message = if (store.addWorkspace()) "Workspace ${count + 1} added." else "Maximum 5 workspaces."
             WorkspaceConfig.bump()
+        }
+    }
+}
+
+
+// ---------------------------------------------------------------------------
+// Built-in widget card models (per workspace) + long-press homescreen menu.
+// Real Android widgets stay in WidgetSection below the built-in model.
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun BuiltInWidgetCard(
+    model: String,
+    page: Int,
+    apps: List<AppEntry>,
+    renames: Map<String, String>,
+    store: LauncherStore?,
+    onLongPress: (AppEntry) -> Unit,
+) {
+    if (model == "none") return
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(Color(0xF511111B)).border(2.dp, ThemeState.border, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        when (model) {
+            "digital" -> {
+                var now by remember { mutableStateOf(Date()) }
+                LaunchedEffect(Unit) { while (true) { delay(1000); now = Date() } }
+                FeatureLabel("clock", color = ThemeState.accent, bold = true)
+                FeatureLabel(SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now), size = 34, bold = true)
+                FeatureLabel(
+                    SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(now),
+                    color = Color(0xFFA6ADC8), size = 12
+                )
+            }
+            "analog" -> {
+                var now by remember { mutableStateOf(Date()) }
+                LaunchedEffect(Unit) { while (true) { delay(1000); now = Date() } }
+                FeatureLabel("clock", color = ThemeState.accent, bold = true)
+                val cal = Calendar.getInstance().apply { time = now }
+                val sec = cal.get(Calendar.SECOND)
+                val min = cal.get(Calendar.MINUTE) + sec / 60f
+                val hour = (cal.get(Calendar.HOUR) % 12) + min / 60f
+                val accent = ThemeState.accent
+                val border = ThemeState.border
+                Canvas(Modifier.size(120.dp).align(Alignment.CenterHorizontally)) {
+                    val radius = size.minDimension / 2f
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    drawCircle(border, radius, center, style = Stroke(width = 3f))
+                    for (i in 0 until 12) {
+                        val a = i * Math.PI / 6
+                        val inner = if (i % 3 == 0) radius * 0.82f else radius * 0.9f
+                        drawLine(
+                            border,
+                            Offset(center.x + (inner * Math.sin(a)).toFloat(), center.y - (inner * Math.cos(a)).toFloat()),
+                            Offset(center.x + (radius * 0.96f * Math.sin(a)).toFloat(), center.y - (radius * 0.96f * Math.cos(a)).toFloat()),
+                            strokeWidth = 3f, cap = StrokeCap.Round
+                        )
+                    }
+                    fun hand(angleRad: Double, length: Float, color: Color, width: Float) {
+                        drawLine(
+                            color, center,
+                            Offset(center.x + (length * Math.sin(angleRad)).toFloat(), center.y - (length * Math.cos(angleRad)).toFloat()),
+                            strokeWidth = width, cap = StrokeCap.Round
+                        )
+                    }
+                    hand(hour * Math.PI / 6, radius * 0.5f, Color(0xFFCDD6F4), 7f)
+                    hand(min * Math.PI / 30, radius * 0.75f, Color(0xFFCDD6F4), 5f)
+                    hand(sec * Math.PI / 30, radius * 0.85f, accent, 2.5f)
+                    drawCircle(accent, 5f, center)
+                }
+                FeatureLabel(
+                    SimpleDateFormat("HH:mm", Locale.getDefault()).format(now),
+                    color = Color(0xFFA6ADC8), size = 12
+                )
+            }
+            "calendar" -> {
+                var now by remember { mutableStateOf(Date()) }
+                LaunchedEffect(Unit) { while (true) { delay(60000); now = Date() } }
+                val cal = Calendar.getInstance().apply { time = now }
+                val today = cal.get(Calendar.DAY_OF_MONTH)
+                val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                val first = Calendar.getInstance().apply {
+                    time = now; set(Calendar.DAY_OF_MONTH, 1)
+                }
+                // Monday-first offset.
+                val offset = (first.get(Calendar.DAY_OF_WEEK) + 5) % 7
+                FeatureLabel(
+                    SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(now),
+                    color = ThemeState.accent, bold = true
+                )
+                Row(Modifier.fillMaxWidth()) {
+                    listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su").forEach { day ->
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            FeatureLabel(day, color = Color(0xFFA6ADC8), size = 11, bold = true)
+                        }
+                    }
+                }
+                val cells = (0 until offset).map { 0 } + (1..daysInMonth).toList()
+                cells.chunked(7).forEach { week ->
+                    Row(Modifier.fillMaxWidth()) {
+                        week.forEach { day ->
+                            Box(
+                                Modifier.weight(1f).clip(RoundedCornerShape(6.dp))
+                                    .background(if (day == today) ThemeState.accent else Color.Transparent)
+                                    .padding(vertical = 3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (day > 0) FeatureLabel(
+                                    day.toString(),
+                                    color = if (day == today) Color.Black else Color(0xFFCDD6F4),
+                                    size = 12, bold = day == today
+                                )
+                            }
+                        }
+                        repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+            "battery" -> {
+                var tick by remember { mutableStateOf(0) }
+                LaunchedEffect(Unit) { while (true) { delay(30000); tick++ } }
+                val info = remember(tick) {
+                    val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                    val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+                    val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                    val pct = if (level >= 0 && scale > 0) level * 100 / scale else -1
+                    val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                        status == BatteryManager.BATTERY_STATUS_FULL
+                    val am = context.getSystemService(ActivityManager::class.java)
+                    val mem = ActivityManager.MemoryInfo(); am?.getMemoryInfo(mem)
+                    val stat = runCatching { StatFs(context.filesDir.absolutePath) }.getOrNull()
+                    Triple(pct, charging, mem) to stat
+                }
+                val (triple, stat) = info
+                val (pct, charging, mem) = triple
+                FeatureLabel("battery + system", color = ThemeState.accent, bold = true)
+                FeatureLabel(
+                    if (pct >= 0) "$pct%" + if (charging) " charging" else "" else "battery unknown",
+                    size = 28, bold = true
+                )
+                if (pct >= 0) {
+                    Box(
+                        Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                            .background(Color(0x991E1E2E))
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth(pct / 100f).height(8.dp)
+                                .background(if (pct <= 20) Color(0xFFF38BA8) else ThemeState.accent)
+                        )
+                    }
+                }
+                val usedGb = (mem.totalMem - mem.availMem) / 1073741824.0
+                val totalGb = mem.totalMem / 1073741824.0
+                FeatureLabel(
+                    "ram " + String.format(Locale.US, "%.1f / %.1f GiB", usedGb, totalGb),
+                    color = Color(0xFFA6ADC8), size = 12
+                )
+                if (stat != null) {
+                    val freeGb = stat.availableBytes / 1073741824.0
+                    FeatureLabel(
+                        "storage free " + String.format(Locale.US, "%.1f GiB", freeGb),
+                        color = Color(0xFFA6ADC8), size = 12
+                    )
+                }
+                FeatureLabel(
+                    "uptime " + (SystemClock.elapsedRealtime() / 3600000) + "h · " +
+                        Build.MODEL + " · Android " + Build.VERSION.RELEASE,
+                    color = Color(0xFFA6ADC8), size = 12
+                )
+            }
+            "weather" -> {
+                FeatureLabel("weather", color = ThemeState.accent, bold = true)
+                FeatureLabel(
+                    "No weather source connected, so no temperature is shown. " +
+                        "Add an Android weather widget below for real data.",
+                    color = Color(0xFFA6ADC8), size = 12
+                )
+            }
+            "shortcuts" -> {
+                val dockApps = store?.dock.orEmpty()
+                    .mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+                val pinnedApps = store?.pinnedFor(page).orEmpty()
+                    .mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+                val shortcuts = (dockApps + pinnedApps).distinctBy { it.packageName }.take(4)
+                FeatureLabel("shortcuts", color = ThemeState.accent, bold = true)
+                if (shortcuts.isEmpty()) {
+                    FeatureLabel(
+                        "No dock or pinned apps on this workspace yet.",
+                        color = Color(0xFFA6ADC8), size = 12
+                    )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shortcuts.forEach { app ->
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x991E1E2E))
+                                    .softPress(
+                                        onClick = { AppLock.launch(context, store, app) },
+                                        onLongClick = { onLongPress(app) }
+                                    )
+                                    .padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                AppIcon(app, 36)
+                                Spacer(Modifier.height(4.dp))
+                                FeatureLabel(renames[app.packageName] ?: app.label, size = 10)
+                            }
+                        }
+                        repeat(4 - shortcuts.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Long-press homescreen menu: add widget/model/folder/app and toggle cards
+ *  for the current workspace. This replaces the per-workspace toggles that
+ *  used to lengthen the gear settings. */
+@Composable
+fun HomeAddMenu(
+    page: Int,
+    onClose: () -> Unit,
+    onOpenDrawer: () -> Unit,
+    onEditLayout: () -> Unit,
+    onOpenSetup: () -> Unit,
+) {
+    val context = LocalContext.current
+    val revision = WorkspaceConfig.revision
+    val cards = remember(revision, page) { WorkspaceConfig.cards(context, page) }
+    var folderName by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    Box(
+        modifier = Modifier.fillMaxSize().background(Color(0xAA000000))
+            .clickable { onClose() }.padding(20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(Color(0xF511111B)).border(2.dp, ThemeState.border, RoundedCornerShape(12.dp))
+                .clickable { }
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FeatureLabel("Add to workspace $page", color = ThemeState.accent, size = 16, bold = true)
+            if (message.isNotEmpty()) FeatureLabel(message, color = ThemeState.accent, size = 12, bold = true)
+            FeatureButton("+ Android widget") {
+                WorkspaceConfig.setCard(context, page, "widget", true)
+                WidgetAddRequest.pendingPage = page
+                onClose()
+            }
+            FeatureButton(
+                "Built-in widget: " + WorkspaceConfig.widgetModelLabel(context, page) + " (tap to change)"
+            ) {
+                message = "Built-in widget: " + WorkspaceConfig.cycleWidgetModel(context, page)
+            }
+            FeatureLabel("Cards on workspace $page:", bold = true)
+            WorkspaceConfig.allCards.forEach { card ->
+                val on = card in cards
+                FeatureButton(
+                    "$card: " + if (on) "ON" else "OFF",
+                    color = if (on) ThemeState.accent else Color(0xFFA6ADC8)
+                ) { WorkspaceConfig.setCard(context, page, card, !on) }
+            }
+            FeatureLabel("New folder:", bold = true)
+            BasicTextField(
+                value = folderName,
+                onValueChange = { folderName = it },
+                singleLine = true,
+                textStyle = TextStyle(color = Color(0xFFCDD6F4), fontSize = 14.sp, fontFamily = FontFamily.Monospace),
+                cursorBrush = SolidColor(ThemeState.accent),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x991E1E2E)).padding(12.dp),
+                decorationBox = { inner ->
+                    if (folderName.isEmpty()) FeatureLabel("folder name", color = Color(0xFFA6ADC8), size = 13)
+                    inner()
+                }
+            )
+            FeatureButton("Create folder") {
+                val name = folderName.trim()
+                message = if (name.isEmpty()) {
+                    "Type a folder name first."
+                } else if (createFolder(context, name)) {
+                    folderName = ""
+                    "Folder \"$name\" created. Long-press an app to add it."
+                } else "Could not create folder."
+            }
+            FeatureButton("+ App (drawer: long-press, pin to workspace $page)") {
+                onClose(); onOpenDrawer()
+            }
+            FeatureButton("Workspace name: " + UiPrefs.workspaceName(context, page) + " (tap to change)") {
+                val names = listOf("home", "work", "media", "dev", "play")
+                val cur = UiPrefs.workspaceName(context, page)
+                val next = names[(names.indexOf(cur) + 1).mod(names.size)]
+                context.getSharedPreferences("sweet_launcher", 0).edit()
+                    .putString("workspace_name_" + page, next).apply()
+                WorkspaceConfig.bump()
+                message = "Workspace name: $next"
+            }
+            FeatureButton("Edit layout (resize cards)") { onClose(); onEditLayout() }
+            FeatureButton("Setup (gear)") { onClose(); onOpenSetup() }
+            FeatureButton("Close") { onClose() }
         }
     }
 }
@@ -634,7 +987,13 @@ private fun MiniAppTile(
 // ---------------------------------------------------------------------------
 
 @Composable
-fun WidgetSection(page: Int = 1) {
+fun WidgetSection(
+    page: Int = 1,
+    apps: List<AppEntry> = emptyList(),
+    renames: Map<String, String> = emptyMap(),
+    store: LauncherStore? = null,
+    onLongPress: (AppEntry) -> Unit = {},
+) {
     val context = LocalContext.current
     val prefs = remember { featurePrefs(context) }
     val host = remember { AppWidgetHost(context.applicationContext, 1024) }
@@ -741,6 +1100,23 @@ fun WidgetSection(page: Int = 1) {
             }
         }
     }
+    fun launchPicker() {
+        val id = host.allocateAppWidgetId()
+        pendingId = id
+        widgetError = null
+        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).apply {
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        }
+        runCatching { pickLauncher.launch(intent) }
+            .onFailure { discardPending("No widget picker available on this device.") }
+    }
+    val pendingAdd = WidgetAddRequest.pendingPage
+    LaunchedEffect(pendingAdd, page) {
+        if (pendingAdd == page) {
+            WidgetAddRequest.pendingPage = null
+            launchPicker()
+        }
+    }
     DisposableEffect(host) {
         runCatching { host.startListening() }
         onDispose { runCatching { host.stopListening() } }
@@ -760,19 +1136,13 @@ fun WidgetSection(page: Int = 1) {
             Box(
                 modifier = Modifier.clip(RoundedCornerShape(8.dp))
                     .border(1.dp, ThemeState.accent, RoundedCornerShape(8.dp))
-                    .clickable {
-                        val id = host.allocateAppWidgetId()
-                        pendingId = id
-                        widgetError = null
-                        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).apply {
-                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                        }
-                        runCatching { pickLauncher.launch(intent) }
-                            .onFailure { discardPending("No widget picker available on this device.") }
-                    }
+                    .clickable { launchPicker() }
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) { FeatureLabel("+ add widget", color = ThemeState.accent, size = 12, bold = true) }
         }
+        val modelRevision = WorkspaceConfig.revision
+        val model = remember(modelRevision, page) { WorkspaceConfig.widgetModel(context, page) }
+        BuiltInWidgetCard(model, page, apps, renames, store, onLongPress)
         val error = widgetError
         if (error != null) {
             Box(
@@ -784,7 +1154,11 @@ fun WidgetSection(page: Int = 1) {
             ) { FeatureLabel(error, color = Color(0xFFF38BA8), size = 12, bold = true) }
         }
         if (widgetIds.isEmpty() && error == null) {
-            FeatureLabel("No widgets yet. Tap \"+ add widget\".", color = Color(0xFFA6ADC8), size = 12)
+            FeatureLabel(
+                if (model == "none") "No widgets yet. Tap \"+ add widget\"."
+                else "Android widgets: none yet. Tap \"+ add widget\".",
+                color = Color(0xFFA6ADC8), size = 12
+            )
         }
         widgetIds.forEach { id ->
             val info = remember(id) { manager.getAppWidgetInfo(id) }

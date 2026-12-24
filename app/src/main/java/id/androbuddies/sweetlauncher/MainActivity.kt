@@ -58,6 +58,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -101,6 +102,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -327,7 +329,7 @@ class LauncherStore(private val prefs: SharedPreferences) {
             prefs.edit().remove("widget_h_" + id).apply()
         }
         val editor = prefs.edit()
-        val shiftKeys = listOf("pinned_", "ws_cards_", "widget_ids_", "workspace_name_")
+        val shiftKeys = listOf("pinned_", "ws_cards_", "widget_ids_", "workspace_name_", "ws_widget_model_")
         for (key in shiftKeys) {
             for (p in page until count) {
                 val next = prefs.getString(key + (p + 1), null)
@@ -660,7 +662,7 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
     var homeHeld by remember { mutableStateOf(isDefaultHome(context)) }
     var notifAccess by remember { mutableStateOf(hasNotificationAccess(context)) }
     var lockActive by remember { mutableStateOf(isLockAdminActive(context)) }
-    var backupMessage by remember { mutableStateOf("") }; var settingsQuery by remember { mutableStateOf("") }; var settingsRevision by remember { mutableStateOf(0) }; var section by remember { mutableStateOf<String?>(null) }; var wallpaperMessage by remember { mutableStateOf("") }
+    var backupMessage by remember { mutableStateOf("") }; var settingsRevision by remember { mutableStateOf(0) }; var section by remember { mutableStateOf<String?>(null) }; var wallpaperMessage by remember { mutableStateOf("") }
     val roleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { homeHeld = isDefaultHome(context) }
@@ -703,33 +705,16 @@ private fun SetupScreen(store: LauncherStore, onDone: () -> Unit) {
     ) {
         TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label("SweetLauncher setup", size = 22, bold = true); SettingsGroupHeader("Settings", section ?: "Homescreen · App drawer · Widget · Gesture · Keamanan · Backup")
-                Label(
-                    "Only what a launcher needs. No location, contacts, storage, " +
-                        "camera or microphone access, and nothing is requested silently.",
-                    color = TextDim
-                )
-            }
-        }
-        TiledBox(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsGroupHeader("Preview", "Tema, ikon, skala dan grid saat ini")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    store.dock.take(4).forEach { pkg -> AppIcon(AppEntry(pkg.substringAfterLast('.'), pkg, ""), 44) }
-                    if (store.dock.isEmpty()) Label("Dock kosong", color = TextDim)
-                }
-                Label("grid " + gridColumns(context) + " · icon scale " + context.getSharedPreferences("sweet_launcher", 0).getFloat("icon_scale", 1f) + " · alpha " + UiPrefs.cardAlpha, color = TextDim)
-                Box(Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(2.dp)).background(BarBg).border(1.dp, ThemeState.accent, RoundedCornerShape(2.dp)).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) { Label("> open an app...", color = ThemeState.accent, size = 12, bold = true) }
+                Label("SweetLauncher setup", size = 22, bold = true); SettingsGroupHeader("Settings", section ?: "Homescreen · Widget · Gesture · Keamanan · Backup")
+                Label("Long-press empty homescreen to add widgets, cards, folders and apps.", color = TextDim)
             }
         }
         if (section == null) {
-            BasicTextField(value = settingsQuery, onValueChange = { settingsQuery = it }, singleLine = true, textStyle = TextStyle(color = TextMain, fontSize = 15.sp, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(Accent), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(BarBg).border(1.dp, ThemeState.accent, RoundedCornerShape(2.dp)).padding(12.dp), decorationBox = { inner -> if (settingsQuery.isEmpty()) Label("Cari setting: ikon, tema, pin, backup...", color = TextDim); inner() })
-            val keywords = mapOf("Homescreen" to "wallpaper tema ikon grid kartu dock alpha ukuran", "App drawer" to "drawer aplikasi hidden kategori search", "Widget" to "widget notifikasi media badge", "Gesture" to "gesture swipe double tap lock kunci", "Keamanan" to "pin kunci aplikasi keamanan lock", "Backup" to "backup restore export import")
-            listOf("Homescreen", "App drawer", "Widget", "Gesture", "Keamanan", "Backup").filter { settingsQuery.isBlank() || it.contains(settingsQuery, true) || (keywords[it] ?: "").contains(settingsQuery, true) }.forEach { name -> ActionButton(name + "  ›") { section = name } }
+            listOf("Homescreen", "Widget", "Gesture", "Keamanan", "Backup").forEach { name -> ActionButton(name + "  ›") { section = name } }
         } else { ActionButton("← Kembali") { section = null }; Label(section ?: "", size = 18, bold = true) }
 if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsGroupHeader("Homescreen", "Umum"); Label("1. Default home app", bold = true)
+                SettingsGroupHeader("Homescreen", "Umum"); Label("Default home app", bold = true)
                 Label("So the Home button opens SweetLauncher. Android shows its own confirmation.", color = TextDim)
                 Label(
                     if (homeHeld) "Status: SweetLauncher is your home app" else "Status: not set yet",
@@ -748,19 +733,9 @@ if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
                 }
             }
         }
-        if (section == "App drawer") TiledBox(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label("2. App list (QUERY_ALL_PACKAGES)", bold = true)
-                Label(
-                    "Declared in the manifest so the drawer can list launchable apps. " +
-                        "Granted at install time, no prompt, no data leaves the device.",
-                    color = TextDim
-                )
-            }
-        }
         if (section == "Widget") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label("3. Notification access (optional)", bold = true)
+                Label("Notification access (optional)", bold = true)
                 Label(
                     "For the now-playing media widget and notification badges " +
                         "(counts per app only; contents are never read or stored).",
@@ -775,7 +750,7 @@ if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
         }
         if (section == "Gesture") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsGroupHeader("Gesture", "Cubit dua jari: Setup · Geser kiri/kanan: workspace · Tekan lama: mode edit"); Label("4. Gesture: double-tap to lock", bold = true)
+                SettingsGroupHeader("Gesture", "Cubit: Setup · Geser kiri/kanan: workspace · Tekan lama: menu tambah"); Label("Double-tap to lock", bold = true)
                 Label(
                     "Recommended: enable SweetLauncher lock in Accessibility settings. It uses the system lock action and keeps fingerprint unlock. Or enable device admin (force-lock only) as fallback. Double-tap works only after one is enabled. " +
                         "Swipe down opens notifications, " +
@@ -785,22 +760,15 @@ if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
                 Label(when { isLockAccessibilityEnabled(context) -> "Status: accessibility lock enabled"; lockActive -> "Status: device-admin lock enabled"; else -> "Status: not enabled - enable one option below" },
                     color = if (lockActive || isLockAccessibilityEnabled(context)) Good else Bad)
                 ActionButton("1) Open Accessibility settings - enable SweetLauncher lock") { openSettings(context, Settings.ACTION_ACCESSIBILITY_SETTINGS) }; ActionButton("2) Or enable device admin lock (fallback)") { enableDeviceAdmin(context) }; ActionButton("Test lock now") { lockScreen(context) }
-            }
-        }
-        if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsGroupHeader("Tampilan", "Wallpaper, tema, ikon, grid dan kartu blur");  Label("5. Wallpaper, Wi-Fi and Bluetooth", bold = true)
-                Label(
-                    "Transparent window: wallpaper shows through without ever " +
-                        "being read. Wi-Fi/Bluetooth are read-only indicators; " +
-                        "tapping opens system settings, no fake toggles.",
-                    color = TextDim
-                )
+                val gp = context.getSharedPreferences("sweet_launcher", 0)
+                if (wallpaperMessage.isNotEmpty()) Label(wallpaperMessage, color = Accent, bold = true)
+                ActionButton("Swipe down: " + (gp.getString("gesture_down", "notifications") ?: "notifications")) { val cur = gp.getString("gesture_down", "notifications"); val next = when (cur) { "notifications" -> "drawer"; "drawer" -> "none"; else -> "notifications" }; gp.edit().putString("gesture_down", next).apply(); wallpaperMessage = "Swipe down: " + next; settingsRevision++ }
+                ActionButton("Double-tap lock: " + if (gp.getBoolean("gesture_double_tap_lock", true)) "on" else "off") { val next = !gp.getBoolean("gesture_double_tap_lock", true); gp.edit().putBoolean("gesture_double_tap_lock", next).apply(); wallpaperMessage = "Double-tap lock: " + if (next) "on" else "off"; settingsRevision++ }
             }
         }
         if (section == "Backup") TiledBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                 SettingsGroupHeader("Backup", "Ekspor dan impor pengaturan JSON"); Label("6. Backup / restore (JSON)", bold = true)
+                 SettingsGroupHeader("Backup", "Ekspor dan impor pengaturan JSON"); Label("Backup / restore (JSON)", bold = true)
                 Label(
                     "Exports pinned favorites, hidden apps, dock, renames and " +
                         "launch counts to a JSON file you choose.",
@@ -816,7 +784,7 @@ if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) {
             }
         }
         if (section == "Keamanan") PinSetupCard()
-        if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("7. Wallpaper", bold = true); Label("Default is the built-in SweetLauncher forest sunlight wallpaper, drawn in code - it is the background when no system wallpaper is set. You can switch to your system wallpaper, or pick any image from your gallery.", color = TextDim); if (wallpaperMessage.isNotEmpty()) Label(wallpaperMessage, color = Accent); ActionButton("Use default forest wallpaper") { setWallpaperMode(context, "forest"); wallpaperMessage = "Default forest wallpaper set." }; ActionButton("Use system wallpaper") { setWallpaperMode(context, "system"); wallpaperMessage = "System wallpaper will show through." }; ActionButton("Choose wallpaper from gallery") { galleryLauncher.launch(arrayOf("image/*")) } } }; if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("8. Look and layout", bold = true); Label("Theme colors, icon pack and shape, grid size, dock labels, and one-hand mode. Drag after long-press to reorder dock/favorites; long-press an app to add it to a folder.", color = TextDim); Label("Preview ikon saat ini", bold = true); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { store.dock.take(4).forEach { pkg -> AppIcon(AppEntry(pkg.substringAfterLast('.'), pkg, ""), 44) }; if (store.dock.isEmpty()) Label("Dock kosong", color = TextDim) }; if (wallpaperMessage.isNotEmpty()) Label(wallpaperMessage, color = Accent, bold = true); val sp = context.getSharedPreferences("sweet_launcher", 0); val themeNames = listOf("Hyprland blue/purple","Forest green","Sunset","Ocean","Mono","Tokyo Night","Catppuccin","Gruvbox","Nord","Rose Pine","Kanagawa","Everforest"); ActionButton("Theme: " + themeNames.getOrElse(sp.getInt("theme_index",0)){"Custom"} + "  (tap to change)") { wallpaperMessage = cycleTheme(context); settingsRevision++ }; ActionButton("Theme colors from gallery wallpaper") { wallpaperMessage = themeFromWallpaper(context) }; ActionButton("Icon shape: " + (sp.getString("icon_shape","rounded") ?: "rounded")) { wallpaperMessage = cycleIconShape(context); settingsRevision++ }; ActionButton("Icon pack: " + (sp.getString("icon_pack", null) ?: "system")) { wallpaperMessage = cycleIconPack(context); settingsRevision++ }; ActionButton("Grid: " + gridColumns(context) + " columns") { wallpaperMessage = cycleGridColumns(context); settingsRevision++ }; ActionButton("Dock labels: " + if (sp.getBoolean("dock_labels", true)) "shown" else "hidden") { wallpaperMessage = toggleDockLabels(context); settingsRevision++ }; ActionButton("One-hand: " + if (sp.getBoolean("one_hand", false)) "on" else "off") { wallpaperMessage = toggleOneHandMode(context); settingsRevision++ }; ActionButton("Swipe down: " + (sp.getString("gesture_down","notifications") ?: "notifications")) { val prefs = context.getSharedPreferences("sweet_launcher", 0); val cur = prefs.getString("gesture_down", "notifications"); val next = when (cur) { "notifications" -> "drawer"; "drawer" -> "none"; else -> "notifications" }; prefs.edit().putString("gesture_down", next).apply(); wallpaperMessage = "Swipe down: " + next }; ActionButton("Double-tap lock: " + if (sp.getBoolean("gesture_double_tap_lock", true)) "on" else "off") { val prefs = context.getSharedPreferences("sweet_launcher", 0); val next = !prefs.getBoolean("gesture_double_tap_lock", true); prefs.edit().putBoolean("gesture_double_tap_lock", next).apply(); wallpaperMessage = "Double-tap lock: " + if (next) "on" else "off" }; ActionButton("Icon size: " + sp.getFloat("icon_scale", 1f)) { val prefs = context.getSharedPreferences("sweet_launcher", 0); val cur = prefs.getFloat("icon_scale", 1f); val next = when { cur < 0.95f -> 1f; cur < 1.1f -> 1.18f; else -> 0.85f }; prefs.edit().putFloat("icon_scale", next).apply(); wallpaperMessage = "Icon scale: " + next }; ActionButton(if (UiPrefs.lockLayout) "Unlock layout" else "Lock layout") { UiPrefs.lockLayout = !UiPrefs.lockLayout; UiPrefs.save(context); wallpaperMessage = "Layout " + if (UiPrefs.lockLayout) "locked" else "unlocked" }; ActionButton("Card opacity: " + (UiPrefs.cardAlpha * 100).toInt() + "%") { UiPrefs.cardAlpha = if (UiPrefs.cardAlpha > 0.9f) 0.78f else if (UiPrefs.cardAlpha > 0.7f) 0.62f else 0.96f; UiPrefs.save(context); wallpaperMessage = "Card opacity " + (UiPrefs.cardAlpha * 100).toInt() + "%" }; ActionButton("Workspace name: " + UiPrefs.workspaceName(context, WorkspaceState.page)) { val names = listOf("home", "work", "media", "dev", "play"); val cur = UiPrefs.workspaceName(context, WorkspaceState.page); val next = names[(names.indexOf(cur) + 1).mod(names.size)]; context.getSharedPreferences("sweet_launcher", 0).edit().putString("workspace_name_" + WorkspaceState.page, next).apply(); wallpaperMessage = "Workspace: " + next } } }; if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) { WorkspaceCardsSettings(store) }; ActionButton("Continue to SweetLauncher") { onDone() }
+        if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("Wallpaper", bold = true); Label("Default is the built-in SweetLauncher forest sunlight wallpaper, drawn in code - it is the background when no system wallpaper is set. You can switch to your system wallpaper, or pick any image from your gallery.", color = TextDim); if (wallpaperMessage.isNotEmpty()) Label(wallpaperMessage, color = Accent); ActionButton("Use default forest wallpaper") { setWallpaperMode(context, "forest"); wallpaperMessage = "Default forest wallpaper set." }; ActionButton("Use system wallpaper") { setWallpaperMode(context, "system"); wallpaperMessage = "System wallpaper will show through." }; ActionButton("Choose wallpaper from gallery") { galleryLauncher.launch(arrayOf("image/*")) } } }; if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("Look and layout", bold = true); Label("Theme colors, icon pack and shape, grid size, dock labels, and one-hand mode. Drag after long-press to reorder dock/favorites; long-press an app to add it to a folder.", color = TextDim); Label("Preview ikon saat ini", bold = true); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { store.dock.take(4).forEach { pkg -> AppIcon(AppEntry(pkg.substringAfterLast('.'), pkg, ""), 44) }; if (store.dock.isEmpty()) Label("Dock kosong", color = TextDim) }; if (wallpaperMessage.isNotEmpty()) Label(wallpaperMessage, color = Accent, bold = true); val sp = context.getSharedPreferences("sweet_launcher", 0); val themeNames = listOf("Hyprland blue/purple","Forest green","Sunset","Ocean","Mono","Tokyo Night","Catppuccin","Gruvbox","Nord","Rose Pine","Kanagawa","Everforest"); ActionButton("Theme: " + themeNames.getOrElse(sp.getInt("theme_index",0)){"Custom"} + "  (tap to change)") { wallpaperMessage = cycleTheme(context); settingsRevision++ }; ActionButton("Theme colors from gallery wallpaper") { wallpaperMessage = themeFromWallpaper(context) }; ActionButton("Icon shape: " + (sp.getString("icon_shape","rounded") ?: "rounded")) { wallpaperMessage = cycleIconShape(context); settingsRevision++ }; ActionButton("Icon pack: " + (sp.getString("icon_pack", null) ?: "system")) { wallpaperMessage = cycleIconPack(context); settingsRevision++ }; ActionButton("Grid: " + gridColumns(context) + " columns") { wallpaperMessage = cycleGridColumns(context); settingsRevision++ }; ActionButton("Dock labels: " + if (sp.getBoolean("dock_labels", true)) "shown" else "hidden") { wallpaperMessage = toggleDockLabels(context); settingsRevision++ }; ActionButton("One-hand: " + if (sp.getBoolean("one_hand", false)) "on" else "off") { wallpaperMessage = toggleOneHandMode(context); settingsRevision++ }; ActionButton("Icon size: " + sp.getFloat("icon_scale", 1f)) { val prefs = context.getSharedPreferences("sweet_launcher", 0); val cur = prefs.getFloat("icon_scale", 1f); val next = when { cur < 0.95f -> 1f; cur < 1.1f -> 1.18f; else -> 0.85f }; prefs.edit().putFloat("icon_scale", next).apply(); wallpaperMessage = "Icon scale: " + next }; ActionButton(if (UiPrefs.lockLayout) "Unlock layout" else "Lock layout") { UiPrefs.lockLayout = !UiPrefs.lockLayout; UiPrefs.save(context); wallpaperMessage = "Layout " + if (UiPrefs.lockLayout) "locked" else "unlocked" }; ActionButton("Card opacity: " + (UiPrefs.cardAlpha * 100).toInt() + "%") { UiPrefs.cardAlpha = if (UiPrefs.cardAlpha > 0.9f) 0.78f else if (UiPrefs.cardAlpha > 0.7f) 0.62f else 0.96f; UiPrefs.save(context); wallpaperMessage = "Card opacity " + (UiPrefs.cardAlpha * 100).toInt() + "%" } } }; if (section == "Homescreen") TiledBox(Modifier.fillMaxWidth()) { WorkspaceCardsSettings(store) }; ActionButton("Continue to SweetLauncher") { onDone() }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -871,8 +839,8 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
         if (chosen.isNotEmpty() || store.dockInitialized()) chosen else apps.take(4)
     }
     LaunchedEffect(drawerOpen, menuApp) { applyImmersive(context as ComponentActivity); delay(350); applyImmersive(context as ComponentActivity) }; BackHandler(enabled = EditModeState.active && !drawerOpen && menuApp == null) { EditModeState.active = false }
-    BackHandler(enabled = drawerOpen || menuApp != null) {
-        menuApp = null; applyImmersive(context as ComponentActivity)
+    BackHandler(enabled = drawerOpen || menuApp != null || HomeMenuState.open) {
+        menuApp = null; HomeMenuState.open = false; applyImmersive(context as ComponentActivity)
         drawerOpen = false; applyImmersive(context as ComponentActivity)
     }
 
@@ -882,7 +850,7 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
             .pinchToSetup(!drawerOpen) { EditModeState.active = false; onOpenSetup() }
             .workspaceSwipe(!drawerOpen, { WorkspaceState.page = (WorkspaceState.page + 1).coerceAtMost(WorkspaceConfig.count(context)) }, { WorkspaceState.page = (WorkspaceState.page - 1).coerceAtLeast(1) })
             .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { if (!drawerOpen && context.getSharedPreferences("sweet_launcher", 0).getBoolean("gesture_double_tap_lock", true)) lockScreen(context) }, onLongPress = { if (!drawerOpen && !UiPrefs.lockLayout) EditModeState.active = true })
+                detectTapGestures(onDoubleTap = { if (!drawerOpen && context.getSharedPreferences("sweet_launcher", 0).getBoolean("gesture_double_tap_lock", true)) lockScreen(context) }, onLongPress = { if (!drawerOpen && !UiPrefs.lockLayout) HomeMenuState.open = true })
             }
             .swipeUpDown(!drawerOpen, { drawerOpen = true }, { if (!drawerOpen) when (context.getSharedPreferences("sweet_launcher", 0).getString("gesture_down", "notifications")) { "drawer" -> drawerOpen = true; "none" -> {}; else -> expandNotifications(context) } })
     ) {
@@ -905,7 +873,7 @@ Spacer(Modifier.weight(0.35f))
                 }
 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if ("widget" in wsCards) {
-                        Column(Modifier.weight(1f)) { ResizableCard("widget_" + workspacePage, Modifier.enterAnim(140).fillMaxWidth()) { Box(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())) { WidgetSection(workspacePage) } } }
+                        Column(Modifier.weight(1f)) { ResizableCard("widget_" + workspacePage, Modifier.enterAnim(140).fillMaxWidth()) { Box(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())) { WidgetSection(workspacePage, apps, renames, store) { menuApp = it } } } }
                     }
                     Column(Modifier.weight(1f).enterAnim(210)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }, onChanged = { revision++ }) }
                 }
@@ -931,6 +899,16 @@ Box(Modifier.enterAnim(280)) { AllAppsButton { drawerOpen = true } }; if (EditMo
             )
         }
 
+        if (HomeMenuState.open && !drawerOpen) {
+            HomeAddMenu(
+                page = workspacePage,
+                onClose = { HomeMenuState.open = false },
+                onOpenDrawer = { drawerOpen = true },
+                onEditLayout = { EditModeState.active = true },
+                onOpenSetup = onOpenSetup,
+            )
+        }
+
         val selected = menuApp
         if (selected != null) {
             AppMenu(
@@ -951,8 +929,20 @@ private fun Workspace(
     store: LauncherStore,
     onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}, onChanged: () -> Unit = {}
 ) {
-    ResizableCard("workspace", Modifier.fillMaxWidth()) { TiledBox(Modifier.fillMaxWidth().heightIn(max = 340.dp)) { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val context = LocalContext.current; 
+    // Card cap is 340dp; TiledBox padding eats 48dp vertically, so the app
+    // area gets 292dp. Square tiles overflow that with 3 rows at grid 3
+    // (9 apps: 3x100dp + spacing = 312dp, third row cut). Shrink tile height
+    // to fit all rows inside the cap (floor, so rounding cannot re-cut the
+    // last row); below 68dp tiles stop shrinking and the area scrolls.
+    ResizableCard("workspace", Modifier.fillMaxWidth()) { TiledBox(Modifier.fillMaxWidth().heightIn(max = 340.dp)) { BoxWithConstraints {
+            val context = LocalContext.current
+            val columns = gridColumns(context).coerceIn(3, 5)
+            val rows = if (apps.isEmpty()) 0 else (apps.size + columns - 1) / columns
+            val tileWidth = (maxWidth - 8.dp * (columns - 1)) / columns
+            val fitHeight = if (rows == 0) tileWidth
+                else ((292 - 6 * (rows - 1)) / rows).dp
+            val tileHeight = minOf(tileWidth, fitHeight).coerceAtLeast(68.dp)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (apps.isEmpty()) {
                 Label(
                     "Workspace " + WorkspaceState.page + " is empty. Long-press any app in the drawer and pin it " +
@@ -960,14 +950,15 @@ private fun Workspace(
                     color = TextDim
                 )
             } else {
-                apps.chunked(gridColumns(context).coerceIn(3, 5)).forEach { rowApps ->
+                apps.chunked(columns).forEach { rowApps ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowApps.forEach { app ->
-                            AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = true, onMove = { dir -> if (!UiPrefs.lockLayout) { store.moveApp(app.packageName, dir); onChanged() } })
+                            AppTile(app, renames, store, Modifier.weight(1f), onLongPress, showLabel = true, tileHeight = tileHeight, onMove = { dir -> if (!UiPrefs.lockLayout) { store.moveApp(app.packageName, dir); onChanged() } })
                         }
-                        repeat((gridColumns(context) - rowApps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f).aspectRatio(1f)) }
+                        repeat((columns - rowApps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f).height(tileHeight)) }
                     }
                 }
+            }
             }
         }
     }
@@ -1205,11 +1196,11 @@ private fun AppTile(
     renames: Map<String, String>,
     store: LauncherStore,
     modifier: Modifier,
-    onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, onMove: (Int) -> Unit = {}
+    onLongPress: (AppEntry) -> Unit, showLabel: Boolean = true, tileHeight: Dp? = null, onMove: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
     Box(
-        modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(2.dp))
+        modifier = modifier.then(if (tileHeight != null) Modifier.height(tileHeight) else Modifier.aspectRatio(1f)).clip(RoundedCornerShape(2.dp))
             .background(Panel.copy(alpha = 0.94f))
             .border(1.dp, Border, RoundedCornerShape(2.dp))
             .dragReorder(onMove).softPress(

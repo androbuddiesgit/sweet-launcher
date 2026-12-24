@@ -38,6 +38,9 @@ import kotlinx.coroutines.delay
 
 object EditModeState { var active by mutableStateOf(false) }
 
+/** Long-press homescreen add menu (widget/model/folder/app/cards). */
+object HomeMenuState { var open by mutableStateOf(false) }
+
 
 
 @Composable
@@ -151,7 +154,7 @@ fun ResizableCard(id: String, modifier: Modifier = Modifier, content: @Composabl
     val context = LocalContext.current
     LaunchedEffect(Unit) { CardSizes.load(context) }
     val editing = EditModeState.active && CardSizes.selected == id
-    Box(modifier.pointerInput(id) { detectTapGestures(onLongPress = { if (!UiPrefs.lockLayout) { EditModeState.active = true; CardSizes.selected = id } }) }) {
+    Box(modifier.pointerInput(id) { detectTapGestures(onLongPress = { if (!UiPrefs.lockLayout) { CardSizes.selected = id; HomeMenuState.open = true } }) }) {
         val baseDensity = LocalDensity.current
         val scale = CardSizes.scale(id)
         CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * scale, baseDensity.fontScale)) {
