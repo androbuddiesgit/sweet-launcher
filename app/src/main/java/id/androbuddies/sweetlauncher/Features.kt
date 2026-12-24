@@ -670,6 +670,11 @@ fun HomeAddMenu(
         ) {
             FeatureLabel("Add to workspace $page", color = ThemeState.accent, size = 16, bold = true)
             if (message.isNotEmpty()) FeatureLabel(message, color = ThemeState.accent, size = 12, bold = true)
+            if (UiPrefs.lockLayout) {
+                // Long-press used to fail silently while layout was locked.
+                FeatureLabel("Layout is locked, so cards and widgets cannot be changed.", color = Color(0xFFFF8A80), bold = true)
+                FeatureButton("Unlock layout") { UiPrefs.lockLayout = false; UiPrefs.save(context); message = "Layout unlocked." }
+            } else {
             FeatureButton("+ Android widget") {
                 WorkspaceConfig.setCard(context, page, "widget", true)
                 WidgetAddRequest.pendingPage = page
@@ -725,6 +730,7 @@ fun HomeAddMenu(
             }
             FeatureButton("Edit layout (resize cards)") { onClose(); onEditLayout() }
             FeatureButton("Setup (gear)") { onClose(); onOpenSetup() }
+            }
             FeatureButton("Close") { onClose() }
         }
     }

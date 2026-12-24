@@ -850,7 +850,10 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
             .pinchToSetup(!drawerOpen) { EditModeState.active = false; onOpenSetup() }
             .workspaceSwipe(!drawerOpen, { WorkspaceState.page = (WorkspaceState.page + 1).coerceAtMost(WorkspaceConfig.count(context)) }, { WorkspaceState.page = (WorkspaceState.page - 1).coerceAtLeast(1) })
             .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { if (!drawerOpen && context.getSharedPreferences("sweet_launcher", 0).getBoolean("gesture_double_tap_lock", true)) lockScreen(context) }, onLongPress = { if (!drawerOpen && !UiPrefs.lockLayout) HomeMenuState.open = true })
+                detectTapGestures(onDoubleTap = { if (!drawerOpen && context.getSharedPreferences("sweet_launcher", 0).getBoolean("gesture_double_tap_lock", true)) lockScreen(context) })
+            }
+            .homeLongPress(!drawerOpen) {
+                if (menuApp == null && System.currentTimeMillis() > HomeMenuState.suppressUntil) HomeMenuState.open = true
             }
             .swipeUpDown(!drawerOpen, { drawerOpen = true }, { if (!drawerOpen) when (context.getSharedPreferences("sweet_launcher", 0).getString("gesture_down", "notifications")) { "drawer" -> drawerOpen = true; "none" -> {}; else -> expandNotifications(context) } })
     ) {
@@ -873,14 +876,14 @@ Spacer(Modifier.weight(0.35f))
                 }
 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if ("widget" in wsCards) {
-                        Column(Modifier.weight(1f)) { ResizableCard("widget_" + workspacePage, Modifier.enterAnim(140).fillMaxWidth()) { Box(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())) { WidgetSection(workspacePage, apps, renames, store) { menuApp = it } } } }
+                        Column(Modifier.weight(1f)) { ResizableCard("widget_" + workspacePage, Modifier.enterAnim(140).fillMaxWidth()) { Box(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())) { WidgetSection(workspacePage, apps, renames, store) { HomeMenuState.suppress(); menuApp = it } } } }
                     }
-                    Column(Modifier.weight(1f).enterAnim(210)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { menuApp = it }, onChanged = { revision++ }) }
+                    Column(Modifier.weight(1f).enterAnim(210)) { Workspace(apps = pinnedApps, renames = renames, store = store, onLongPress = { HomeMenuState.suppress(); menuApp = it }, onChanged = { revision++ }) }
                 }
-                FolderSection(apps, renames, store) { menuApp = it }
+                FolderSection(apps, renames, store) { HomeMenuState.suppress(); menuApp = it }
                 Spacer(Modifier.weight(0.65f))
 Box(Modifier.enterAnim(280)) { AllAppsButton { drawerOpen = true } }; if (EditModeState.active) EditModeBar(onSetup = { EditModeState.active = false; onOpenSetup() }, onDone = { EditModeState.active = false })
-                Box(Modifier.enterAnim(350)) { SmallDock(dockApps, renames, store, onLongPress = { menuApp = it }) }
+                Box(Modifier.enterAnim(350)) { SmallDock(dockApps, renames, store, onLongPress = { HomeMenuState.suppress(); menuApp = it }) }
                 Spacer(Modifier.height(8.dp))
             }
         }

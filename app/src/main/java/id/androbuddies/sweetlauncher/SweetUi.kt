@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,7 +40,49 @@ import kotlinx.coroutines.delay
 object EditModeState { var active by mutableStateOf(false) }
 
 /** Long-press homescreen add menu (widget/model/folder/app/cards). */
-object HomeMenuState { var open by mutableStateOf(false) }
+object HomeMenuState {
+    var open by mutableStateOf(false)
+    /** Set when an app long-press menu opens, so the homescreen long-press
+     *  detector (which fires later) does not also pop the add menu. */
+    var suppressUntil by mutableStateOf(0L)
+    fun suppress() { suppressUntil = System.currentTimeMillis() + 1500L }
+}
+
+/**
+ * Homescreen long-press that actually fires. detectTapGestures on the root
+ * Box never saw most presses: it awaits an unconsumed down in the Main pass,
+ * and children (cards, tiles, dock, bar, prompt, scroll areas) consume the
+ * down first, so the parent gesture died before it started — only the empty
+ * spacers worked. This detector watches the Initial pass instead (before
+ * children), never consumes anything, and cancels on move past touch slop,
+ * a second finger (pinch), or release — so workspace swipe, swipe-up
+ * drawer and app long-press keep working. The caller suppresses firing
+ * while an app menu is open.
+ */
+fun Modifier.homeLongPress(enabled: Boolean = true, onLongPress: () -> Unit): Modifier =
+    if (!enabled) this else pointerInput(Unit) {
+        val slop = viewConfiguration.touchSlop
+        awaitPointerEventScope {
+            while (true) {
+                val downEvent = awaitPointerEvent(PointerEventPass.Initial)
+                val down = downEvent.changes.firstOrNull { it.changedToDown() } ?: continue
+                val id = down.id
+                val start = down.position
+                val held = kotlinx.coroutines.withTimeoutOrNull(550L) {
+                    var cancelled = false
+                    while (!cancelled) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.count { it.pressed } > 1) cancelled = true
+                        val change = event.changes.firstOrNull { it.id == id }
+                        if (change == null || !change.pressed) cancelled = true
+                        else if ((change.position - start).getDistance() > slop) cancelled = true
+                    }
+                    false
+                }
+                if (held == null) onLongPress()
+            }
+        }
+    }
 
 
 
@@ -154,7 +197,7 @@ fun ResizableCard(id: String, modifier: Modifier = Modifier, content: @Composabl
     val context = LocalContext.current
     LaunchedEffect(Unit) { CardSizes.load(context) }
     val editing = EditModeState.active && CardSizes.selected == id
-    Box(modifier.pointerInput(id) { detectTapGestures(onLongPress = { if (!UiPrefs.lockLayout) { CardSizes.selected = id; HomeMenuState.open = true } }) }) {
+    Box(modifier.pointerInput(id) { detectTapGestures(onLongPress = { CardSizes.selected = id; HomeMenuState.open = true }) }) {
         val baseDensity = LocalDensity.current
         val scale = CardSizes.scale(id)
         CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * scale, baseDensity.fontScale)) {
