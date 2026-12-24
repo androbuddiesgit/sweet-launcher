@@ -273,12 +273,35 @@ class LauncherStore(private val prefs: SharedPreferences) {
         prefs.edit().putString(key, value.distinct().joinToString("\n")).apply()
     }
 
-    val pinned: List<String> get() = list("pinned")
+    // Pinned apps are per workspace page (pinned_1..pinned_5). Legacy single
+    // "pinned" list is read as 20-app chunks so old layouts keep their pages;
+    // the first pin/unpin materializes the chunks into per-page keys.
+    private fun legacyChunk(page: Int): List<String> =
+        list("pinned").chunked(20).getOrElse(page - 1) { emptyList() }
+
+    private fun hasPageKeys(): Boolean = (1..5).any { prefs.contains("pinned_" + it) }
+
+    fun pinnedFor(page: Int): List<String> =
+        if (hasPageKeys()) list("pinned_" + page.coerceIn(1, 5)) else legacyChunk(page.coerceIn(1, 5))
+
+    val pinned: List<String> get() = (1..5).flatMap { pinnedFor(it) }.distinct()
     val hidden: List<String> get() = list("hidden")
     val dock: List<String> get() = list("dock")
 
-    fun moveApp(pkg: String, dir: Int) { fun move(list: List<String>): List<String> { val i = list.indexOf(pkg); if (i < 0) return list; val j = (i + dir).coerceIn(0, list.lastIndex); if (i == j) return list; val m = list.toMutableList(); val item = m.removeAt(i); m.add(j, item); return m }; putList("pinned", move(pinned)); putList("dock", move(dock)) }; fun togglePinned(pkg: String) =
-        putList("pinned", if (pkg in pinned) pinned - pkg else pinned + pkg)
+    private fun materializePages() {
+        if (hasPageKeys()) return
+        for (page in 1..5) putList("pinned_" + page, legacyChunk(page))
+    }
+
+    fun moveApp(pkg: String, dir: Int) { fun move(list: List<String>): List<String> { val i = list.indexOf(pkg); if (i < 0) return list; val j = (i + dir).coerceIn(0, list.lastIndex); if (i == j) return list; val m = list.toMutableList(); val item = m.removeAt(i); m.add(j, item); return m }; materializePages(); for (page in 1..5) { val cur = list("pinned_" + page); if (pkg in cur) putList("pinned_" + page, move(cur)) }; putList("dock", move(dock)) }
+
+    /** Pin to the given workspace page, or unpin from whichever page holds it. */
+    fun togglePinned(pkg: String, page: Int) {
+        materializePages()
+        val holder = (1..5).firstOrNull { pkg in list("pinned_" + it) }
+        if (holder != null) putList("pinned_" + holder, list("pinned_" + holder) - pkg)
+        else { val target = page.coerceIn(1, 5); putList("pinned_" + target, list("pinned_" + target) + pkg) }
+    }
 
     fun toggleHidden(pkg: String) =
         putList("hidden", if (pkg in hidden) hidden - pkg else hidden + pkg)
@@ -324,6 +347,7 @@ class LauncherStore(private val prefs: SharedPreferences) {
         put("app", "SweetLauncher")
         put("version", 1)
         put("pinned", JSONArray(pinned))
+        for (page in 1..5) put("pinned_" + page, JSONArray(pinnedFor(page)))
         put("hidden", JSONArray(hidden))
         put("dock", JSONArray(dock))
         put("counts", jsonObject("counts"))
@@ -362,6 +386,13 @@ class LauncherStore(private val prefs: SharedPreferences) {
             return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
         }
         putList("pinned", array("pinned"))
+        if ((1..5).any { root.has("pinned_" + it) }) {
+            for (page in 1..5) putList("pinned_" + page, array("pinned_" + page))
+        } else {
+            // Old backup: single pinned list -> 20-app chunks per workspace.
+            val chunks = array("pinned").chunked(20)
+            for (page in 1..5) putList("pinned_" + page, chunks.getOrElse(page - 1) { emptyList() })
+        }
         putList("hidden", array("hidden"))
         putList("dock", array("dock").take(4))
         prefs.edit()
@@ -795,7 +826,7 @@ private fun HomeScreen(store: LauncherStore, onOpenSetup: () -> Unit) {
     var revision by remember { mutableStateOf(0) }
     val renames = remember(revision) { store.renames }
     val workspacePage = WorkspaceState.page; val pinnedApps = remember(apps, revision, workspacePage) {
-        store.pinned.filter { it !in store.hidden }.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }.chunked(20).getOrElse(workspacePage - 1) { emptyList() }
+        store.pinnedFor(workspacePage).filter { it !in store.hidden }.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
     }
     val dockApps = remember(apps, revision) {
         val chosen = store.dock.filter { it !in store.hidden }.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
@@ -880,8 +911,8 @@ private fun Workspace(
             val context = LocalContext.current; 
             if (apps.isEmpty()) {
                 Label(
-                    "Empty for now. Long-press any app in the drawer and pin it " +
-                        "to build your own workspace.",
+                    "Workspace " + WorkspaceState.page + " is empty. Long-press any app in the drawer and pin it " +
+                        "to this workspace.",
                     color = TextDim
                 )
             } else {
@@ -977,8 +1008,8 @@ private fun AppMenu(
                 onChanged()
                 onClose()
             }
-            ActionButton(if (app.packageName in store.pinned) "Unpin from workspace" else "Pin to workspace") {
-                store.togglePinned(app.packageName)
+            ActionButton(if (app.packageName in store.pinned) "Unpin from workspace" else "Pin to workspace " + WorkspaceState.page) {
+                store.togglePinned(app.packageName, WorkspaceState.page)
                 onChanged()
                 onClose()
             }
