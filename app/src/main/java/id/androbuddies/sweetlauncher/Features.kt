@@ -282,6 +282,101 @@ fun Modifier.dragReorder(onMove: (Int) -> Unit): Modifier = composed {
 }
 
 // ---------------------------------------------------------------------------
+// Per-workspace card configuration: each workspace shows its own set of
+// cards (neofetch/date/media/notes/widget), stored as ws_cards_<page>.
+// Defaults keep the old global look (hide_media/hide_notes respected once).
+// ---------------------------------------------------------------------------
+
+object WorkspaceConfig {
+    var revision by mutableStateOf(0)
+    val allCards = listOf("neofetch", "date", "media", "notes", "widget")
+
+    fun count(context: Context): Int =
+        featurePrefs(context).getInt("workspace_count", 5).coerceIn(1, 5)
+
+    fun cards(context: Context, page: Int): Set<String> {
+        val prefs = featurePrefs(context)
+        val stored = prefs.getString("ws_cards_" + page, null)
+        if (stored != null) return stored.split(',').filter { it in allCards }.toSet()
+        val defaults = allCards.toMutableSet()
+        if (prefs.getBoolean("hide_media", false)) defaults.remove("media")
+        if (prefs.getBoolean("hide_notes", false)) defaults.remove("notes")
+        return defaults
+    }
+
+    fun setCard(context: Context, page: Int, card: String, on: Boolean) {
+        val next = cards(context, page).toMutableSet()
+        if (on) next.add(card) else next.remove(card)
+        featurePrefs(context).edit()
+            .putString("ws_cards_" + page, allCards.filter { it in next }.joinToString(","))
+            .apply()
+        revision++
+    }
+
+    fun bump() { revision++ }
+}
+
+/** Setup section: cards per workspace (active value shown on each toggle),
+ *  add workspace, delete workspace with confirmation. */
+@Composable
+fun WorkspaceCardsSettings(store: LauncherStore) {
+    val context = LocalContext.current
+    val revision = WorkspaceConfig.revision
+    val count = remember(revision) { WorkspaceConfig.count(context) }
+    var confirmDelete by remember { mutableStateOf<Int?>(null) }
+    var message by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FeatureLabel("Workspaces & cards per workspace", color = ThemeState.accent, bold = true)
+        FeatureLabel(
+            "Each workspace has its own cards. Current: $count workspace(s). " +
+                "Deleting a workspace removes its pinned apps, cards and widgets; later workspaces shift down.",
+            color = Color(0xFFA6ADC8), size = 12
+        )
+        if (message.isNotEmpty()) FeatureLabel(message, color = ThemeState.accent, size = 12, bold = true)
+        for (page in 1..count) {
+            val cards = remember(revision, page) { WorkspaceConfig.cards(context, page) }
+            FeatureLabel("Workspace $page cards:", bold = true)
+            WorkspaceConfig.allCards.forEach { card ->
+                val on = card in cards
+                FeatureButton("$card: " + if (on) "ON" else "OFF", color = if (on) ThemeState.accent else Color(0xFFA6ADC8)) {
+                    WorkspaceConfig.setCard(context, page, card, !on)
+                }
+            }
+            if (confirmDelete == page) {
+                FeatureLabel(
+                    "Delete workspace $page? Its pinned apps, card setup and widgets are removed. This cannot be undone.",
+                    color = Color(0xFFF38BA8), size = 12, bold = true
+                )
+                FeatureButton("Yes, delete workspace $page", color = Color(0xFFF38BA8)) {
+                    message = if (store.deleteWorkspace(context, page)) {
+                        "Workspace $page deleted."
+                    } else "Cannot delete: at least 1 workspace must remain."
+                    confirmDelete = null
+                    WorkspaceConfig.bump()
+                }
+                FeatureButton("Cancel") { confirmDelete = null }
+            } else {
+                FeatureButton(
+                    if (count <= 1) "Delete workspace $page (disabled: last workspace)"
+                    else "Delete workspace $page",
+                    color = if (count <= 1) Color(0xFFA6ADC8) else Color(0xFFF38BA8)
+                ) {
+                    if (count > 1) confirmDelete = page
+                    else message = "Cannot delete: at least 1 workspace must remain."
+                }
+            }
+        }
+        FeatureButton(
+            if (count >= 5) "Add workspace (disabled: max 5)" else "Add workspace (${count + 1})",
+            color = if (count >= 5) Color(0xFFA6ADC8) else ThemeState.accent
+        ) {
+            message = if (store.addWorkspace()) "Workspace ${count + 1} added." else "Maximum 5 workspaces."
+            WorkspaceConfig.bump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Folders (named folders; long-press menu creates/adds, section below the
 // workspace row so folders are reachable from every workspace page)
 // ---------------------------------------------------------------------------
@@ -539,16 +634,18 @@ private fun MiniAppTile(
 // ---------------------------------------------------------------------------
 
 @Composable
-fun WidgetSection() {
+fun WidgetSection(page: Int = 1) {
     val context = LocalContext.current
     val prefs = remember { featurePrefs(context) }
     val host = remember { AppWidgetHost(context.applicationContext, 1024) }
     val manager = remember { AppWidgetManager.getInstance(context) }
-    var widgetIds by remember {
-        mutableStateOf(
-            (prefs.getString("widget_ids", "") ?: "")
-                .split(',').mapNotNull { it.toIntOrNull() }
-        )
+    var widgetIds by remember(page) {
+        val perPage = prefs.getString("widget_ids_" + page, null)
+        val raw = perPage ?: if (page == 1) prefs.getString("widget_ids", "") ?: "" else ""
+        if (perPage == null && page == 1 && raw.isNotEmpty()) {
+            prefs.edit().putString("widget_ids_1", raw).apply()
+        }
+        mutableStateOf(raw.split(',').mapNotNull { it.toIntOrNull() })
     }
     var pendingId by rememberSaveable { mutableStateOf(-1) }
     var widgetError by remember { mutableStateOf<String?>(null) }
@@ -559,7 +656,7 @@ fun WidgetSection() {
     }
     fun saveIds(ids: List<Int>) {
         widgetIds = ids
-        prefs.edit().putString("widget_ids", ids.joinToString(",")).apply()
+        prefs.edit().putString("widget_ids_" + page, ids.joinToString(",")).apply()
     }
     fun discardPending(message: String) {
         if (pendingId != -1) runCatching { host.deleteAppWidgetId(pendingId) }

@@ -47,6 +47,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -117,18 +121,18 @@ fun HyprlandBar(onOpenSetup: () -> Unit) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             BarLabel(UiPrefs.workspaceName(context, workspace), color = ThemeState.accent, size = 11, bold = true)
-            for (i in 1..5) {
+            for (i in 1..WorkspaceConfig.count(context)) {
                 val current = i == workspace
                 Box(
                     modifier = Modifier.size(if (current) 24.dp else 20.dp).clip(RoundedCornerShape(8.dp))
                         .background(if (current) ThemeState.accent else Color(0xFF26263A))
-                        .clickable { WorkspaceState.page = i },
+                        .semantics { contentDescription = "Workspace " + i; role = Role.Tab }.clickable { WorkspaceState.page = i },
                     contentAlignment = Alignment.Center,
                 ) { BarLabel(i.toString(), color = if (current) Color.Black else TextDim2, size = 11, bold = current) }
             }
         }
         Box(
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpenSetup() }
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).semantics { contentDescription = "Open setup"; role = Role.Button }.clickable { onOpenSetup() }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         ) { BarLabel("gear", color = TextMain2, size = 11, bold = true) }
     }
@@ -144,15 +148,17 @@ private fun SmallCard(modifier: Modifier = Modifier, content: @Composable () -> 
 
 /** Two-column cards: neofetch + notes | date + media visualizer. */
 @Composable
-fun TwoColumnCards(appCount: Int) {
+fun TwoColumnCards(appCount: Int, cards: Set<String> = WorkspaceConfig.allCards.toSet()) {
+    val left = listOf("neofetch", "notes").filter { it in cards }
+    val right = listOf("date", "media").filter { it in cards }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            NeofetchCard(appCount)
-            if (!UiPrefs.hideNotes) NotesCard()
+        if (left.isNotEmpty()) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if ("neofetch" in cards) NeofetchCard(appCount)
+            if ("notes" in cards) NotesCard()
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            DateCard()
-            if (!UiPrefs.hideMedia) MediaVisualizerCard()
+        if (right.isNotEmpty()) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if ("date" in cards) DateCard()
+            if ("media" in cards) MediaVisualizerCard()
         }
     }
 }
@@ -168,10 +174,12 @@ private fun NeofetchCard(appCount: Int) {
             BarLabel("device  " + Build.MODEL, size = 11)
             BarLabel("android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")", size = 11)
             BarLabel("apps    $appCount", size = 11)
-            BarLabel("ws      " + WorkspaceState.page + " / 5", size = 11)
+            BarLabel("ws      " + WorkspaceState.page + " / " + WorkspaceConfig.count(LocalContext.current), size = 11)
             BarLabel("shell   sweet-launcher", size = 11)
             val context = LocalContext.current
-            val battery = remember {
+            var batteryTick by remember { mutableStateOf(0) }
+            LaunchedEffect(Unit) { while (true) { delay(60000); batteryTick++ } }
+            val battery = remember(batteryTick) {
                 val intent = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
                 val level = intent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
                 val scale = intent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
@@ -243,12 +251,11 @@ private fun NotesCard() {
 private fun MediaVisualizerCard() {
     val context = LocalContext.current
     val media by MediaNotificationListener.media.collectAsState()
-    val transition = rememberInfiniteTransition(label = "visualizer")
-    val phase by transition.animateFloat(
-        initialValue = 0f, targetValue = 6.283f,
-        animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing), RepeatMode.Restart),
-        label = "phase"
-    )
+    var phase by remember { mutableStateOf(0f) }
+    val playingNow = media?.playing == true
+    LaunchedEffect(playingNow) {
+        while (playingNow) { delay(50); phase = (phase + 0.112f) % 6.283f }
+    }
     SmallCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             BarLabel("media", color = ThemeState.accent, size = 12, bold = true)
@@ -332,6 +339,9 @@ fun SmallDock(
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (dockApps.isEmpty()) {
+            BarLabel("Dock kosong — long-press an app, choose \"Put in dock\".", color = TextDim2, size = 11)
+        }
         dockApps.take(5).forEach { app ->
             DockIcon(app, renames, store, onLongPress, Modifier.weight(1f))
         }

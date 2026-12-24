@@ -55,7 +55,7 @@ object AppLock {
         if (!isLocked(app) || !hasPin) return false
         pending = app; pendingAction = action; return true
     }
-    fun launch(context: Context, store: LauncherStore?, app: AppEntry) { val go = { store?.recordLaunch(app.packageName); val i = context.packageManager.getLaunchIntentForPackage(app.packageName); if (i != null) { i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(i) } }; if (!request(app, go)) go() } fun cancel() { pending = null; setupFor = null; pendingAction = null }
+    fun launch(context: Context, store: LauncherStore?, app: AppEntry) { val go = { store?.recordLaunch(app.packageName); val i = context.packageManager.getLaunchIntentForPackage(app.packageName); if (i != null) { i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK); runCatching { context.startActivity(i) } } }; if (!request(app, go)) go() } fun cancel() { pending = null; setupFor = null; pendingAction = null }
     fun unlock() { val a = pendingAction; pending = null; pendingAction = null; a?.invoke() }
     private fun hash(pin: String, salt: ByteArray): ByteArray {
         var out = salt + pin.toByteArray(Charsets.UTF_8)
