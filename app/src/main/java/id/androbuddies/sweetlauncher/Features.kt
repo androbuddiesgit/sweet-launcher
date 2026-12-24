@@ -1,6 +1,12 @@
 package id.androbuddies.sweetlauncher
 
 import android.Manifest
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.BoxWithConstraints
+import android.os.Bundle
+import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -276,20 +282,65 @@ fun Modifier.dragReorder(onMove: (Int) -> Unit): Modifier = composed {
 }
 
 // ---------------------------------------------------------------------------
-// Folders (workspace + dock apps can be grouped; long-press menu adds)
+// Folders (named folders; long-press menu creates/adds, section below the
+// workspace row so folders are reachable from every workspace page)
 // ---------------------------------------------------------------------------
+
+/** Bumped on every folder mutation so FolderSection refreshes immediately. */
+object FolderRevision { var value by mutableStateOf(0) }
 
 private fun foldersJson(context: Context): JSONObject = runCatching {
     JSONObject(featurePrefs(context).getString("folders", "{}") ?: "{}")
 }.getOrDefault(JSONObject())
 
-fun addToFolder(context: Context, packageName: String, folder: String = "Folder") {
+private fun saveFolders(context: Context, root: JSONObject) {
+    featurePrefs(context).edit().putString("folders", root.toString()).apply()
+    FolderRevision.value++
+}
+
+fun folderNames(context: Context): List<String> =
+    foldersJson(context).keys().asSequence().toList().sorted()
+
+fun foldersOf(context: Context, packageName: String): Set<String> {
     val root = foldersJson(context)
-    val array = root.optJSONArray(folder) ?: JSONArray()
+    return root.keys().asSequence().filter { name ->
+        val array = root.optJSONArray(name) ?: JSONArray()
+        (0 until array.length()).any { array.optString(it) == packageName }
+    }.toSet()
+}
+
+fun createFolder(context: Context, name: String): Boolean {
+    val clean = name.trim()
+    if (clean.isEmpty()) return false
+    val root = foldersJson(context)
+    if (!root.has(clean)) root.put(clean, JSONArray())
+    saveFolders(context, root)
+    return true
+}
+
+fun deleteFolder(context: Context, name: String) {
+    val root = foldersJson(context)
+    root.remove(name)
+    saveFolders(context, root)
+}
+
+fun addToFolder(context: Context, packageName: String, folder: String = "Folder") {
+    val clean = folder.trim().ifEmpty { "Folder" }
+    val root = foldersJson(context)
+    val array = root.optJSONArray(clean) ?: JSONArray()
     val existing = (0 until array.length()).map { array.optString(it) }
     if (packageName !in existing) array.put(packageName)
-    root.put(folder, array)
-    featurePrefs(context).edit().putString("folders", root.toString()).apply()
+    root.put(clean, array)
+    saveFolders(context, root)
+}
+
+fun removeFromFolder(context: Context, packageName: String, folder: String) {
+    val root = foldersJson(context)
+    val array = root.optJSONArray(folder) ?: return
+    val kept = (0 until array.length()).map { array.optString(it) }
+        .filter { it != packageName }
+    root.put(folder, JSONArray(kept))
+    saveFolders(context, root)
 }
 
 fun removeFromFolders(context: Context, packageName: String) {
@@ -300,15 +351,15 @@ fun removeFromFolders(context: Context, packageName: String) {
             .filter { it != packageName }
         root.put(name, JSONArray(kept))
     }
-    featurePrefs(context).edit().putString("folders", root.toString()).apply()
+    saveFolders(context, root)
 }
 
 private fun folderMap(context: Context): Map<String, List<String>> {
     val root = foldersJson(context)
-    return root.keys().asSequence().associateWith { name ->
+    return root.keys().asSequence().sorted().associateWith { name ->
         val array = root.optJSONArray(name) ?: JSONArray()
         (0 until array.length()).map { array.optString(it) }
-    }.filterValues { it.isNotEmpty() }
+    }
 }
 
 @Composable
@@ -324,6 +375,66 @@ private fun FeatureLabel(text: String, color: Color = Color(0xFFCDD6F4), size: I
 }
 
 @Composable
+private fun FeatureButton(text: String, color: Color = Color(0xFFCDD6F4), onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            .background(Color(0x991E1E2E))
+            .border(1.dp, ThemeState.border, RoundedCornerShape(8.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) { FeatureLabel(text, color = color, bold = true) }
+}
+
+/** Folder controls inside the long-press app menu: toggle membership per
+ *  existing folder, or create a named folder and put the app in it. */
+@Composable
+fun FolderMenuSection(packageName: String, onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val revision = FolderRevision.value
+    val names = remember(revision) { folderNames(context) }
+    val memberOf = remember(revision) { foldersOf(context, packageName) }
+    var newName by remember { mutableStateOf("") }
+    FeatureLabel("Folders", color = ThemeState.accent, bold = true)
+    names.forEach { name ->
+        if (name in memberOf) {
+            FeatureButton("✓ In folder: $name (tap to remove)", color = ThemeState.accent) {
+                removeFromFolder(context, packageName, name); onChanged()
+            }
+        } else {
+            FeatureButton("Add to folder: $name") {
+                addToFolder(context, packageName, name); onChanged()
+            }
+        }
+    }
+    Box(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp))
+            .background(Color(0x991E1E2E))
+            .border(1.dp, ThemeState.border, RoundedCornerShape(2.dp))
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+    ) {
+        BasicTextField(
+            value = newName,
+            onValueChange = { newName = it },
+            singleLine = true,
+            textStyle = TextStyle(color = Color(0xFFCDD6F4), fontSize = 15.sp, fontFamily = FontFamily.Monospace),
+            cursorBrush = SolidColor(ThemeState.accent),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                if (newName.isEmpty()) FeatureLabel("New folder name…", color = Color(0xFFA6ADC8))
+                inner()
+            }
+        )
+    }
+    FeatureButton("Create folder & add app", color = ThemeState.accent) {
+        if (createFolder(context, newName)) {
+            addToFolder(context, packageName, newName)
+            newName = ""
+            onChanged()
+        }
+    }
+}
+
+@Composable
 fun FolderSection(
     apps: List<AppEntry>,
     renames: Map<String, String>,
@@ -332,11 +443,12 @@ fun FolderSection(
 ) {
     val context = LocalContext.current
     var expanded by remember { mutableStateOf<String?>(null) }
-    val widgetIds = listOf(1); val folders = remember(apps) { folderMap(context) }
+    val revision = FolderRevision.value
+    val folders = remember(apps, revision) { folderMap(context) }
     if (folders.isEmpty()) return
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(if (widgetIds.isEmpty()) Color.Transparent else Color(0xF511111B)).border(if (widgetIds.isEmpty()) 0.dp else 2.dp, ThemeState.border, RoundedCornerShape(12.dp))
+            .background(Color(0xF511111B)).border(2.dp, ThemeState.border, RoundedCornerShape(12.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -352,9 +464,24 @@ fun FolderSection(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 FeatureLabel("$name (${folderApps.size})", bold = true)
-                FeatureLabel(if (expanded == name) "v" else ">", color = ThemeState.accent, bold = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (EditModeState.active) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(8.dp))
+                                .clickable { deleteFolder(context, name); if (expanded == name) expanded = null }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) { FeatureLabel("delete folder", color = Color(0xFFF38BA8), size = 11, bold = true) }
+                    }
+                    FeatureLabel(if (expanded == name) "v" else ">", color = ThemeState.accent, bold = true)
+                }
             }
             if (expanded == name) {
+                if (folderApps.isEmpty()) {
+                    FeatureLabel(
+                        "Empty. Long-press an app and choose \"Add to folder: $name\".",
+                        color = Color(0xFFA6ADC8), size = 12
+                    )
+                }
                 folderApps.chunked(4).forEach { rowApps ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowApps.forEach { app ->
@@ -405,7 +532,10 @@ private fun MiniAppTile(
 
 
 // ---------------------------------------------------------------------------
-// Real Android app widgets in the workspace (AppWidgetHost)
+// Real Android app widgets in the homescreen widget card (AppWidgetHost):
+// system picker -> bind (permission dialog if needed) -> configure activity
+// if the provider has one. Failures are shown, never silently faked.
+// Height per widget is adjustable in edit mode and persisted.
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -420,37 +550,97 @@ fun WidgetSection() {
                 .split(',').mapNotNull { it.toIntOrNull() }
         )
     }
-    var pendingId by remember { mutableStateOf(-1) }
+    var pendingId by rememberSaveable { mutableStateOf(-1) }
+    var widgetError by remember { mutableStateOf<String?>(null) }
+    var heights by remember {
+        mutableStateOf(
+            widgetIds.associateWith { id -> prefs.getInt("widget_h_$id", 0) }
+        )
+    }
     fun saveIds(ids: List<Int>) {
         widgetIds = ids
         prefs.edit().putString("widget_ids", ids.joinToString(",")).apply()
     }
+    fun discardPending(message: String) {
+        if (pendingId != -1) runCatching { host.deleteAppWidgetId(pendingId) }
+        pendingId = -1
+        widgetError = message
+    }
+    fun heightFor(id: Int, minHeightDp: Int): Int {
+        val stored = heights[id] ?: 0
+        return if (stored > 0) stored else minHeightDp.coerceIn(80, 320)
+    }
+    fun setHeight(id: Int, dp: Int) {
+        val clamped = dp.coerceIn(60, 400)
+        heights = heights + (id to clamped)
+        prefs.edit().putInt("widget_h_$id", clamped).apply()
+    }
+    fun removeWidget(id: Int) {
+        runCatching { host.deleteAppWidgetId(id) }
+        prefs.edit().remove("widget_h_$id").apply()
+        heights = heights - id
+        saveIds(widgetIds - id)
+    }
+
+    val configureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = pendingId
+        if (id == -1) return@rememberLauncherForActivityResult
+        if (result.resultCode == Activity.RESULT_OK) {
+            saveIds((widgetIds + id).distinct())
+            pendingId = -1
+            widgetError = null
+        } else {
+            discardPending("Widget configuration cancelled — widget not added.")
+        }
+    }
+    fun finishBind(id: Int) {
+        val info = manager.getAppWidgetInfo(id)
+        val configure = info?.configure
+        if (configure != null) {
+            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                component = configure
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            }
+            runCatching { configureLauncher.launch(intent) }
+                .onFailure { discardPending("Widget configure screen failed to open — widget not added.") }
+        } else {
+            saveIds((widgetIds + id).distinct())
+            pendingId = -1
+            widgetError = null
+        }
+    }
     val bindLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) {
-        if (pendingId != -1 && manager.getAppWidgetInfo(pendingId) != null) {
-            saveIds((widgetIds + pendingId).distinct())
+    ) { result ->
+        val id = pendingId
+        if (id == -1) return@rememberLauncherForActivityResult
+        if (result.resultCode == Activity.RESULT_OK && manager.getAppWidgetInfo(id) != null) {
+            finishBind(id)
+        } else {
+            discardPending("Widget permission denied — widget not added.")
         }
-        pendingId = -1
     }
     val pickLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val id = pendingId
         if (id == -1) return@rememberLauncherForActivityResult
-        val info = manager.getAppWidgetInfo(id)
+        val info = if (result.resultCode == Activity.RESULT_OK) manager.getAppWidgetInfo(id) else null
         when {
-            info == null -> { host.deleteAppWidgetId(id); pendingId = -1 }
-            manager.bindAppWidgetIdIfAllowed(id, info.provider) -> {
-                saveIds((widgetIds + id).distinct()); pendingId = -1
-            }
+            result.resultCode != Activity.RESULT_OK ->
+                discardPending("Widget selection cancelled.")
+            info == null ->
+                discardPending("Selected widget is unavailable — not added.")
+            manager.bindAppWidgetIdIfAllowed(id, info.provider) -> finishBind(id)
             else -> {
                 val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
                 }
                 runCatching { bindLauncher.launch(intent) }
-                    .onFailure { host.deleteAppWidgetId(id); pendingId = -1 }
+                    .onFailure { discardPending("Widget permission screen failed to open — widget not added.") }
             }
         }
     }
@@ -476,17 +666,28 @@ fun WidgetSection() {
                     .clickable {
                         val id = host.allocateAppWidgetId()
                         pendingId = id
+                        widgetError = null
                         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).apply {
                             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
                         }
                         runCatching { pickLauncher.launch(intent) }
-                            .onFailure { host.deleteAppWidgetId(id); pendingId = -1 }
+                            .onFailure { discardPending("No widget picker available on this device.") }
                     }
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) { FeatureLabel("+ add widget", color = ThemeState.accent, size = 12, bold = true) }
         }
-        if (widgetIds.isEmpty()) {
-            Spacer(Modifier.height(0.dp)); if (false) FeatureLabel("", color = Color(0xFFA6ADC8))
+        val error = widgetError
+        if (error != null) {
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x992A1215))
+                    .border(1.dp, Color(0xFFF38BA8), RoundedCornerShape(8.dp))
+                    .clickable { widgetError = null }
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) { FeatureLabel(error, color = Color(0xFFF38BA8), size = 12, bold = true) }
+        }
+        if (widgetIds.isEmpty() && error == null) {
+            FeatureLabel("No widgets yet. Tap \"+ add widget\".", color = Color(0xFFA6ADC8), size = 12)
         }
         widgetIds.forEach { id ->
             val info = remember(id) { manager.getAppWidgetInfo(id) }
@@ -496,24 +697,41 @@ fun WidgetSection() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FeatureLabel("Widget unavailable", color = Color(0xFFA6ADC8))
-                    if (EditModeState.active) Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { runCatching { host.deleteAppWidgetId(id) }; saveIds(widgetIds - id) }.padding(horizontal = 8.dp, vertical = 4.dp)) { FeatureLabel("remove", color = Color(0xFFF38BA8), bold = true) }
+                    FeatureLabel("Widget unavailable (app removed?)", color = Color(0xFFA6ADC8), size = 12)
+                    Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { removeWidget(id) }.padding(horizontal = 8.dp, vertical = 4.dp)) { FeatureLabel("remove", color = Color(0xFFF38BA8), bold = true) }
                 }
             } else {
+                val heightDp = heightFor(id, info.minHeight)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AndroidView(
-                        factory = { ctx ->
-                            host.createView(ctx, id, info).apply {
-                                setAppWidget(id, info)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(150.dp)
-                    )
-                    if (EditModeState.active) Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { runCatching { host.deleteAppWidgetId(id) }
-                                saveIds(widgetIds - id)
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) { FeatureLabel("remove widget", color = Color(0xFFF38BA8), size = 11, bold = true) }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val widthDp = maxWidth.value.toInt().coerceAtLeast(1)
+                        AndroidView(
+                            factory = { ctx ->
+                                host.createView(ctx, id, info).apply { setAppWidget(id, info) }
+                            },
+                            update = { view ->
+                                if (Build.VERSION.SDK_INT >= 31) {
+                                    view.updateAppWidgetSize(Bundle(), widthDp, heightDp, widthDp, heightDp)
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    view.updateAppWidgetSize(null, widthDp, heightDp, widthDp, heightDp)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(heightDp.dp)
+                        )
+                    }
+                    if (EditModeState.active) {
+                        val label = remember(id) {
+                            runCatching { info.loadLabel(context.packageManager) }.getOrNull()
+                                ?: info.provider.shortClassName
+                        }
+                        FeatureLabel("$label — height ${heightDp}dp", color = Color(0xFFA6ADC8), size = 11)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, ThemeState.border, RoundedCornerShape(8.dp)).clickable { setHeight(id, heightDp - 40) }.padding(horizontal = 10.dp, vertical = 5.dp)) { FeatureLabel("− height", size = 11, bold = true) }
+                            Box(Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, ThemeState.border, RoundedCornerShape(8.dp)).clickable { setHeight(id, heightDp + 40) }.padding(horizontal = 10.dp, vertical = 5.dp)) { FeatureLabel("+ height", size = 11, bold = true) }
+                            Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { removeWidget(id) }.padding(horizontal = 10.dp, vertical = 5.dp)) { FeatureLabel("remove widget", color = Color(0xFFF38BA8), size = 11, bold = true) }
+                        }
+                    }
                 }
             }
         }

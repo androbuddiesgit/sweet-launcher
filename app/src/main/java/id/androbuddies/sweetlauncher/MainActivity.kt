@@ -971,10 +971,12 @@ private fun AppMenu(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = 640.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(Panel.copy(alpha = 0.94f))
                 .border(2.dp, Border, RoundedCornerShape(14.dp))
                 .clickable { }
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -1025,7 +1027,8 @@ private fun AppMenu(
                 onClose()
             }
             ActionButton(if (AppLock.isLocked(app)) "🔓 Buka kunci aplikasi" else "🔒 Kunci aplikasi") { AppLock.toggle(context, app); onChanged(); onClose() }
-ActionButton("Add to folder") { addToFolder(context, app.packageName); onChanged(); onClose() }; ActionButton("Remove from folders") { removeFromFolders(context, app.packageName); onChanged(); onClose() }; ActionButton("Move left (dock/favorites)") { store.moveApp(app.packageName, -1); onChanged() }; ActionButton("Move right (dock/favorites)") { store.moveApp(app.packageName, 1); onChanged() }; ActionButton("App info") {
+FolderMenuSection(app.packageName) { onChanged() }
+            ActionButton("Move left (dock/favorites)") { store.moveApp(app.packageName, -1); onChanged() }; ActionButton("Move right (dock/favorites)") { store.moveApp(app.packageName, 1); onChanged() }; ActionButton("App info") {
                 openAppInfo(context, app)
                 onClose()
             }
